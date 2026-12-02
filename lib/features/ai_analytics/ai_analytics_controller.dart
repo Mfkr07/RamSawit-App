@@ -3,6 +3,7 @@ import 'package:decimal/decimal.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/ai_insight.dart';
+import '../../models/dashboard_analytics.dart';
 import '../../models/jenis_buah.dart';
 import '../../models/pabrik.dart';
 import '../../models/pengeluaran.dart';
@@ -407,6 +408,44 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
     } catch (_) {}
   }
 
+  static const List<String> _namaBulanIndo = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  static String _formatBulanTahunIndo(DateTime date) {
+    return '${_namaBulanIndo[date.month - 1]} ${date.year}';
+  }
+
+  /// Mengambil rekapitulasi summary, total beban operasional, dan total laba bersih dari DashboardRepository.
+  Future<({KartuBulanIniSummary summary, Decimal totalOps, Decimal totalLabaBersih})>
+      _loadPeriodFinancialTotals(
+    DashboardRepository dashboardRepo,
+    DateTime start,
+    DateTime end,
+    String label,
+  ) async {
+    final summary = await dashboardRepo.getKartuBulanIniSummary(start, end, label);
+    final labaList = await dashboardRepo.getLabaBersihHarian(start, end);
+    Decimal totalLaba = Decimal.zero;
+    Decimal totalOps = Decimal.zero;
+    for (final l in labaList) {
+      totalLaba += l.labaBersih;
+      totalOps += l.totalPengeluaran;
+    }
+    return (summary: summary, totalOps: totalOps, totalLabaBersih: totalLaba);
+  }
+
   Future<void> sendMessage(String text) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
@@ -441,20 +480,26 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
       List<Penjual> allPenjual = [];
       List<JenisBuah> allJenisBuah = [];
       SaldoRingkasan? saldoSummary;
+      int totalTrxCount = 0;
+      int totalKrmCount = 0;
+      int totalExpCount = 0;
 
       try {
         final trxRes = await trxRepo.getFilteredRingkasanPaginated(page: 1, pageSize: 100);
         allTrx = trxRes.items;
+        totalTrxCount = trxRes.totalCount;
       } catch (_) {}
 
       try {
         final krmRes = await pengirimanRepo.getPengirimanPaginated(page: 1, pageSize: 60);
         allKrm = krmRes.items;
+        totalKrmCount = krmRes.totalCount;
       } catch (_) {}
 
       try {
         final expRes = await pengeluaranRepo.fetchPengeluaran(page: 1, pageSize: 60);
         allPengeluaran = expRes.items;
+        totalExpCount = expRes.totalCount;
       } catch (_) {}
 
       try {
@@ -473,105 +518,112 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
         saldoSummary = await saldoRepo.getSaldoRingkasan();
       } catch (_) {}
 
-      // 2. Kumpulkan data agregasi multi-bulan & komparasi periodik dari DashboardRepository
+      // 2. Kumpulkan data agregasi multi-bulan & komparasi periodik dinamis dari DashboardRepository
+      final now = DateTime.now();
       String dashboardContext = '';
       try {
-        final now = DateTime.now();
         final currentDay = now.day;
 
-        // A. Bulan Berjalan (November)
+        // A. Bulan Berjalan (1 s/d hari ini)
         final startOfMonth = DateTime(now.year, now.month, 1);
         final endOfDay = DateTime(now.year, now.month, currentDay, 23, 59, 59);
+        final namaBulanIni = _formatBulanTahunIndo(startOfMonth);
+        final dataBulanIni = await _loadPeriodFinancialTotals(
+          dashboardRepo,
+          startOfMonth,
+          endOfDay,
+          namaBulanIni,
+        );
 
-        final summaryBulanIni = await dashboardRepo.getKartuBulanIniSummary(startOfMonth, endOfDay, 'November ${now.year}');
-        final labaListBulanIni = await dashboardRepo.getLabaBersihHarian(startOfMonth, endOfDay);
-        Decimal totalLabaBersihBulanIni = Decimal.zero;
-        Decimal totalOpsBulanIni = Decimal.zero;
-        for (final l in labaListBulanIni) {
-          totalLabaBersihBulanIni += l.labaBersih;
-          totalOpsBulanIni += l.totalPengeluaran;
-        }
+        // B. Bulan Lalu Periode Setara (1 s/d tanggal yang sama, di-clamp ke jumlah hari bulan lalu)
+        final startBulanLalu = DateTime(now.year, now.month - 1, 1);
+        final daysInPrevMonth = DateTime(startBulanLalu.year, startBulanLalu.month + 1, 0).day;
+        final clampedDay = currentDay <= daysInPrevMonth ? currentDay : daysInPrevMonth;
+        final endBulanLaluSetara = DateTime(
+          startBulanLalu.year,
+          startBulanLalu.month,
+          clampedDay,
+          23,
+          59,
+          59,
+        );
+        final namaBulanLalu = _formatBulanTahunIndo(startBulanLalu);
+        final dataBulanLaluSetara = await _loadPeriodFinancialTotals(
+          dashboardRepo,
+          startBulanLalu,
+          endBulanLaluSetara,
+          '1-$clampedDay $namaBulanLalu',
+        );
 
-        // B. Bulan Lalu Periode Setara (1 s/d hari ini di bulan Oktober — Apple to Apple)
-        final startOkt = DateTime(now.year, now.month - 1, 1);
-        final endOktSetara = DateTime(now.year, now.month - 1, currentDay <= 31 ? currentDay : 31, 23, 59, 59);
-        final summaryOktSetara = await dashboardRepo.getKartuBulanIniSummary(startOkt, endOktSetara, '1-$currentDay Oktober ${now.year}');
-        final labaListOktSetara = await dashboardRepo.getLabaBersihHarian(startOkt, endOktSetara);
-        Decimal totalLabaBersihOktSetara = Decimal.zero;
-        Decimal totalOpsOktSetara = Decimal.zero;
-        for (final l in labaListOktSetara) {
-          totalLabaBersihOktSetara += l.labaBersih;
-          totalOpsOktSetara += l.totalPengeluaran;
-        }
+        // C. Bulan Lalu Penuh
+        final endBulanLaluPenuh = DateTime(now.year, now.month, 0, 23, 59, 59);
+        final dataBulanLaluPenuh = await _loadPeriodFinancialTotals(
+          dashboardRepo,
+          startBulanLalu,
+          endBulanLaluPenuh,
+          '$namaBulanLalu Penuh',
+        );
 
-        // C. Bulan Lalu Penuh (1 s/d 31 Oktober)
-        final endOktPenuh = DateTime(now.year, now.month, 0, 23, 59, 59);
-        final summaryOktPenuh = await dashboardRepo.getKartuBulanIniSummary(startOkt, endOktPenuh, 'Oktober ${now.year} Penuh');
-        final labaListOktPenuh = await dashboardRepo.getLabaBersihHarian(startOkt, endOktPenuh);
-        Decimal totalLabaBersihOktPenuh = Decimal.zero;
-        Decimal totalOpsOktPenuh = Decimal.zero;
-        for (final l in labaListOktPenuh) {
-          totalLabaBersihOktPenuh += l.labaBersih;
-          totalOpsOktPenuh += l.totalPengeluaran;
-        }
-
-        // D. Bulan September Penuh (1 s/d 30 September)
-        final startSep = DateTime(now.year, now.month - 2, 1);
-        final endSep = DateTime(now.year, now.month - 1, 0, 23, 59, 59);
-        final summarySep = await dashboardRepo.getKartuBulanIniSummary(startSep, endSep, 'September ${now.year}');
-        final labaListSep = await dashboardRepo.getLabaBersihHarian(startSep, endSep);
-        Decimal totalLabaBersihSep = Decimal.zero;
-        Decimal totalOpsSep = Decimal.zero;
-        for (final l in labaListSep) {
-          totalLabaBersihSep += l.labaBersih;
-          totalOpsSep += l.totalPengeluaran;
-        }
+        // D. Dua Bulan Lalu Penuh
+        final startDuaBulanLalu = DateTime(now.year, now.month - 2, 1);
+        final endDuaBulanLalu = DateTime(now.year, now.month - 1, 0, 23, 59, 59);
+        final namaDuaBulanLalu = _formatBulanTahunIndo(startDuaBulanLalu);
+        final dataDuaBulanLalu = await _loadPeriodFinancialTotals(
+          dashboardRepo,
+          startDuaBulanLalu,
+          endDuaBulanLalu,
+          namaDuaBulanLalu,
+        );
 
         // E. Akumulasi Historis 3 Bulan Terakhir
-        final summaryHistoris = await dashboardRepo.getKartuBulanIniSummary(startSep, endOfDay, '3 Bulan Terakhir');
+        final summaryHistoris = await dashboardRepo.getKartuBulanIniSummary(
+          startDuaBulanLalu,
+          endOfDay,
+          '3 Bulan Terakhir',
+        );
 
         // F. Breakdown Kategori Buah, Pabrik, dan Pengeluaran (3 Bulan Terakhir)
-        final breakdownBuah = await dashboardRepo.getBreakdownJenisBuah(startSep, endOfDay);
-        final breakdownPabrik = await dashboardRepo.getBreakdownPabrik(startSep, endOfDay);
-        final breakdownPengeluaran = await dashboardRepo.getBreakdownPengeluaran(startSep, endOfDay);
+        final breakdownBuah = await dashboardRepo.getBreakdownJenisBuah(startDuaBulanLalu, endOfDay);
+        final breakdownPabrik = await dashboardRepo.getBreakdownPabrik(startDuaBulanLalu, endOfDay);
+        final breakdownPengeluaran = await dashboardRepo.getBreakdownPengeluaran(startDuaBulanLalu, endOfDay);
 
         final sb = StringBuffer();
-        sb.writeln('=== REKAPITULASI RESMI DATABASE SERVER RAMSAWIT (AKSES SELURUH TABEL) ===');
+        sb.writeln('=== REKAPITULASI RESMI DATABASE SERVER RAMSAWIT ===');
         sb.writeln('');
         sb.writeln('1. REKAPITULASI KOMPARASI MULTI-BULAN & ANALISIS PERIODIK:');
-        sb.writeln('A. BULAN BERJALAN (1 s/d $currentDay November ${now.year}):');
-        sb.writeln('- Omzet Penjualan ke Pabrik PKS: Rp ${summaryBulanIni.penjualan.totalNilai} (${summaryBulanIni.penjualan.totalBeratBersihKg} kg dari ${summaryBulanIni.penjualan.jumlahTransaksi} pengiriman DO)');
-        sb.writeln('- Pembelian TBS Petani (HPP TBS): Rp ${summaryBulanIni.pembelian.totalNilai} (${summaryBulanIni.pembelian.totalBeratBersihKg} kg dari ${summaryBulanIni.pembelian.jumlahTransaksi} nota petani)');
-        sb.writeln('- Margin Kotor: Rp ${summaryBulanIni.margin}');
-        sb.writeln('- Biaya Operasional: Rp $totalOpsBulanIni');
-        sb.writeln('- Estimasi Laba Bersih: Rp $totalLabaBersihBulanIni');
+        sb.writeln('A. BULAN BERJALAN (1 s/d $currentDay $namaBulanIni):');
+        sb.writeln('- Omzet Penjualan ke Pabrik PKS: Rp ${dataBulanIni.summary.penjualan.totalNilai} (${dataBulanIni.summary.penjualan.totalBeratBersihKg} kg dari ${dataBulanIni.summary.penjualan.jumlahTransaksi} pengiriman DO)');
+        sb.writeln('- Pembelian TBS Petani (HPP TBS): Rp ${dataBulanIni.summary.pembelian.totalNilai} (${dataBulanIni.summary.pembelian.totalBeratBersihKg} kg dari ${dataBulanIni.summary.pembelian.jumlahTransaksi} nota petani)');
+        sb.writeln('- Margin Kotor: Rp ${dataBulanIni.summary.margin}');
+        sb.writeln('- Biaya Operasional: Rp ${dataBulanIni.totalOps}');
+        sb.writeln('- Estimasi Laba Bersih: Rp ${dataBulanIni.totalLabaBersih}');
         sb.writeln('');
 
-        sb.writeln('B. BULAN LALU — PERIODE SETARA APPLE-TO-APPLE (1 s/d $currentDay Oktober ${now.year}):');
-        sb.writeln('- Omzet Penjualan ke Pabrik PKS: Rp ${summaryOktSetara.penjualan.totalNilai} (${summaryOktSetara.penjualan.totalBeratBersihKg} kg dari ${summaryOktSetara.penjualan.jumlahTransaksi} pengiriman DO)');
-        sb.writeln('- Pembelian TBS Petani (HPP TBS): Rp ${summaryOktSetara.pembelian.totalNilai} (${summaryOktSetara.pembelian.totalBeratBersihKg} kg dari ${summaryOktSetara.pembelian.jumlahTransaksi} nota petani)');
-        sb.writeln('- Margin Kotor: Rp ${summaryOktSetara.margin}');
-        sb.writeln('- Biaya Operasional: Rp $totalOpsOktSetara');
-        sb.writeln('- Estimasi Laba Bersih: Rp $totalLabaBersihOktSetara');
+        sb.writeln('B. BULAN LALU — PERIODE SETARA APPLE-TO-APPLE (1 s/d $clampedDay $namaBulanLalu):');
+        sb.writeln('- Omzet Penjualan ke Pabrik PKS: Rp ${dataBulanLaluSetara.summary.penjualan.totalNilai} (${dataBulanLaluSetara.summary.penjualan.totalBeratBersihKg} kg dari ${dataBulanLaluSetara.summary.penjualan.jumlahTransaksi} pengiriman DO)');
+        sb.writeln('- Pembelian TBS Petani (HPP TBS): Rp ${dataBulanLaluSetara.summary.pembelian.totalNilai} (${dataBulanLaluSetara.summary.pembelian.totalBeratBersihKg} kg dari ${dataBulanLaluSetara.summary.pembelian.jumlahTransaksi} nota petani)');
+        sb.writeln('- Margin Kotor: Rp ${dataBulanLaluSetara.summary.margin}');
+        sb.writeln('- Biaya Operasional: Rp ${dataBulanLaluSetara.totalOps}');
+        sb.writeln('- Estimasi Laba Bersih: Rp ${dataBulanLaluSetara.totalLabaBersih}');
         sb.writeln('');
 
-        sb.writeln('C. BULAN LALU PENUH (1 s/d 31 Oktober ${now.year}):');
-        sb.writeln('- Omzet Penjualan Pabrik PKS: Rp ${summaryOktPenuh.penjualan.totalNilai} (${summaryOktPenuh.penjualan.totalBeratBersihKg} kg)');
-        sb.writeln('- Pembelian TBS Petani (HPP): Rp ${summaryOktPenuh.pembelian.totalNilai} (${summaryOktPenuh.pembelian.totalBeratBersihKg} kg)');
-        sb.writeln('- Margin Kotor: Rp ${summaryOktPenuh.margin}');
-        sb.writeln('- Biaya Operasional: Rp $totalOpsOktPenuh');
-        sb.writeln('- Estimasi Laba Bersih: Rp $totalLabaBersihOktPenuh');
+        sb.writeln('C. BULAN LALU PENUH (1 s/d $daysInPrevMonth $namaBulanLalu):');
+        sb.writeln('- Omzet Penjualan Pabrik PKS: Rp ${dataBulanLaluPenuh.summary.penjualan.totalNilai} (${dataBulanLaluPenuh.summary.penjualan.totalBeratBersihKg} kg)');
+        sb.writeln('- Pembelian TBS Petani (HPP): Rp ${dataBulanLaluPenuh.summary.pembelian.totalNilai} (${dataBulanLaluPenuh.summary.pembelian.totalBeratBersihKg} kg)');
+        sb.writeln('- Margin Kotor: Rp ${dataBulanLaluPenuh.summary.margin}');
+        sb.writeln('- Biaya Operasional: Rp ${dataBulanLaluPenuh.totalOps}');
+        sb.writeln('- Estimasi Laba Bersih: Rp ${dataBulanLaluPenuh.totalLabaBersih}');
         sb.writeln('');
 
-        sb.writeln('D. BULAN SEPTEMBER PENUH (1 s/d 30 September ${now.year}):');
-        sb.writeln('- Omzet Penjualan Pabrik PKS: Rp ${summarySep.penjualan.totalNilai} (${summarySep.penjualan.totalBeratBersihKg} kg)');
-        sb.writeln('- Pembelian TBS Petani (HPP): Rp ${summarySep.pembelian.totalNilai} (${summarySep.pembelian.totalBeratBersihKg} kg)');
-        sb.writeln('- Margin Kotor: Rp ${summarySep.margin}');
-        sb.writeln('- Biaya Operasional: Rp $totalOpsSep');
-        sb.writeln('- Estimasi Laba Bersih: Rp $totalLabaBersihSep');
+        sb.writeln('D. DUA BULAN LALU PENUH (1 s/d ${endDuaBulanLalu.day} $namaDuaBulanLalu):');
+        sb.writeln('- Omzet Penjualan Pabrik PKS: Rp ${dataDuaBulanLalu.summary.penjualan.totalNilai} (${dataDuaBulanLalu.summary.penjualan.totalBeratBersihKg} kg)');
+        sb.writeln('- Pembelian TBS Petani (HPP): Rp ${dataDuaBulanLalu.summary.pembelian.totalNilai} (${dataDuaBulanLalu.summary.pembelian.totalBeratBersihKg} kg)');
+        sb.writeln('- Margin Kotor: Rp ${dataDuaBulanLalu.summary.margin}');
+        sb.writeln('- Biaya Operasional: Rp ${dataDuaBulanLalu.totalOps}');
+        sb.writeln('- Estimasi Laba Bersih: Rp ${dataDuaBulanLalu.totalLabaBersih}');
         sb.writeln('');
 
-        sb.writeln('E. TOTAL AKUMULASI HISTORIS 3 BULAN (September s/d Sekarang):');
+        sb.writeln('E. TOTAL AKUMULASI HISTORIS 3 BULAN (${startDuaBulanLalu.toIso8601String().split("T").first} s/d ${endOfDay.toIso8601String().split("T").first}):');
         sb.writeln('- Total Omzet Penjualan: Rp ${summaryHistoris.penjualan.totalNilai} (${summaryHistoris.penjualan.totalBeratBersihKg} kg)');
         sb.writeln('- Total Pembelian TBS Petani (HPP): Rp ${summaryHistoris.pembelian.totalNilai} (${summaryHistoris.pembelian.totalBeratBersihKg} kg)');
         sb.writeln('- Total Margin Kotor: Rp ${summaryHistoris.margin}');
@@ -586,7 +638,7 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               nilai: existing.nilai + b.totalNilai,
             );
           }
-          sb.writeln('2. KOMPOSISI PASOKAN TBS (TABEL jenis_buah & v_breakdown_jenis_buah):');
+          sb.writeln('2. KOMPOSISI PASOKAN TBS 3 BULAN TERAKHIR (jenis_buah):');
           buahAgg.forEach((nama, data) {
             sb.writeln('- Jenis: $nama | Total Tonase Pasokan: ${data.bersih} kg | Total Pembelian: Rp ${data.nilai}');
           });
@@ -602,7 +654,7 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               nilai: existing.nilai + p.totalNilaiJual,
             );
           }
-          sb.writeln('3. PERFORMA PABRIK PKS REKANAN (TABEL pabrik & v_breakdown_pabrik):');
+          sb.writeln('3. PERFORMA PABRIK PKS REKANAN 3 BULAN TERAKHIR (pabrik):');
           pabrikAgg.forEach((nama, data) {
             sb.writeln('- Pabrik: $nama | Tonase Bersih Diterima PKS: ${data.bersih} kg | Total Nilai Penjualan: Rp ${data.nilai}');
           });
@@ -615,7 +667,7 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
             final existing = expAgg[o.jenisPengeluaran] ?? Decimal.zero;
             expAgg[o.jenisPengeluaran] = existing + o.totalNominal;
           }
-          sb.writeln('4. RINCIAN POS BIAYA OPERASIONAL (TABEL pengeluaran & v_breakdown_jenis_pengeluaran):');
+          sb.writeln('4. RINCIAN POS BIAYA OPERASIONAL 3 BULAN TERAKHIR (pengeluaran):');
           expAgg.forEach((nama, total) {
             sb.writeln('- Kategori Biaya: $nama | Total Beban: Rp $total');
           });
@@ -634,11 +686,11 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               final kode = (args['kode_transaksi'] as String?)?.toLowerCase().trim();
               final startStr = args['tanggal_mulai'] as String?;
               final endStr = args['tanggal_akhir'] as String?;
-              final status = args['status'] as String?;
-              final limit = (args['limit'] as num?)?.toInt() ?? 20;
+              final status = (args['status'] as String?)?.toLowerCase().trim();
+              final limit = ((args['limit'] as num?)?.toInt() ?? 20).clamp(1, 50);
 
-              DateTime? start = startStr != null ? DateTime.tryParse(startStr) : null;
-              DateTime? end = endStr != null ? DateTime.tryParse(endStr) : null;
+              final start = startStr != null ? DateTime.tryParse(startStr) : null;
+              final end = endStr != null ? DateTime.tryParse(endStr) : null;
 
               final list = await trxRepo.getFilteredRingkasanList(
                 startDate: start,
@@ -660,6 +712,42 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               } else {
                 filtered.sort((a, b) => b.tanggalTransaksi.compareTo(a.tanggalTransaksi));
               }
+
+              // Hitung agregasi objektif di seluruh hasil `filtered` (bukan hanya `limit`)
+              Decimal aggKotor = Decimal.zero;
+              Decimal aggBersih = Decimal.zero;
+              Decimal aggPotonganRp = Decimal.zero;
+              Decimal aggNilai = Decimal.zero;
+              int countAktif = 0;
+              int countBatal = 0;
+              final Map<String, ({Decimal bersih, Decimal nilai, int nota})> perPetani = {};
+
+              for (final t in filtered) {
+                if (t.isDibatalkan) {
+                  countBatal++;
+                  if (status != 'dibatalkan') continue;
+                } else {
+                  countAktif++;
+                }
+                aggKotor += t.totalBeratKotorKg;
+                aggBersih += t.totalBeratBersihKg;
+                aggPotonganRp += t.totalPotonganRp;
+                aggNilai += t.totalNilai;
+                final prev = perPetani[t.namaPenjual] ??
+                    (bersih: Decimal.zero, nilai: Decimal.zero, nota: 0);
+                perPetani[t.namaPenjual] = (
+                  bersih: prev.bersih + t.totalBeratBersihKg,
+                  nilai: prev.nilai + t.totalNilai,
+                  nota: prev.nota + 1,
+                );
+              }
+
+              final avgHarga = aggBersih > Decimal.zero
+                  ? (aggNilai / aggBersih).toDecimal(scaleOnInfinitePrecision: 2)
+                  : Decimal.zero;
+
+              final topPetani = perPetani.entries.toList()
+                ..sort((a, b) => b.value.nilai.compareTo(a.value.nilai));
 
               final limitedList = filtered.take(limit).toList();
               final items = <Map<String, dynamic>>[];
@@ -697,22 +785,39 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               return jsonEncode({
                 'status': 'success',
                 'total_ditemukan': filtered.length,
+                'ringkasan_agregasi': {
+                  'jumlah_aktif': countAktif,
+                  'jumlah_dibatalkan': countBatal,
+                  'total_berat_kotor_kg': aggKotor.toString(),
+                  'total_berat_bersih_kg': aggBersih.toString(),
+                  'total_potongan_rp': aggPotonganRp.toString(),
+                  'total_nilai_rp': aggNilai.toString(),
+                  'rata_rata_harga_per_kg': avgHarga.toString(),
+                  'top_petani': topPetani.take(10).map((e) => {
+                    'nama_petani': e.key,
+                    'jumlah_nota': e.value.nota,
+                    'total_berat_bersih_kg': e.value.bersih.toString(),
+                    'total_nilai_rp': e.value.nilai.toString(),
+                  }).toList(),
+                },
                 'data': items,
               });
 
             case 'query_pengiriman_pabrik':
               final pabrik = (args['nama_pabrik'] as String?)?.toLowerCase().trim();
               final kode = (args['kode_pengiriman'] as String?)?.toLowerCase().trim();
+              final statusKrm = (args['status'] as String?)?.toLowerCase().trim();
               final startStr = args['tanggal_mulai'] as String?;
               final endStr = args['tanggal_akhir'] as String?;
-              final limit = (args['limit'] as num?)?.toInt() ?? 20;
+              final limit = ((args['limit'] as num?)?.toInt() ?? 20).clamp(1, 50);
 
-              DateTime? start = startStr != null ? DateTime.tryParse(startStr) : null;
-              DateTime? end = endStr != null ? DateTime.tryParse(endStr) : null;
+              final start = startStr != null ? DateTime.tryParse(startStr) : null;
+              final end = endStr != null ? DateTime.tryParse(endStr) : null;
 
               final list = await pengirimanRepo.getPengirimanList(
                 startDate: start,
                 endDate: end,
+                status: statusKrm,
                 searchQuery: kode,
               );
 
@@ -731,6 +836,43 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
                 filtered.sort((a, b) => b.tanggalKirim.compareTo(a.tanggalKirim));
               }
 
+              Decimal aggKirim = Decimal.zero;
+              Decimal aggSampai = Decimal.zero;
+              Decimal aggBersihPks = Decimal.zero;
+              Decimal aggNilaiJual = Decimal.zero;
+              int countSelesai = 0;
+              int countDikirim = 0;
+              final Map<String, ({Decimal kirim, Decimal bersih, Decimal nilai, int trip})> perPabrik = {};
+
+              for (final k in filtered) {
+                if (k.isSelesai) {
+                  countSelesai++;
+                } else {
+                  countDikirim++;
+                }
+                final sampai = k.beratSampaiKg ?? k.beratDiterimaKg ?? Decimal.zero;
+                final bersih = k.beratBersihKg ?? Decimal.zero;
+                final nilai = k.totalNilaiJual ?? Decimal.zero;
+                aggKirim += k.beratDikirimKg;
+                aggSampai += sampai;
+                aggBersihPks += bersih;
+                aggNilaiJual += nilai;
+
+                final pabrikName = k.pabrik?.nama ?? k.pabrikId;
+                final prev = perPabrik[pabrikName] ??
+                    (kirim: Decimal.zero, bersih: Decimal.zero, nilai: Decimal.zero, trip: 0);
+                perPabrik[pabrikName] = (
+                  kirim: prev.kirim + k.beratDikirimKg,
+                  bersih: prev.bersih + bersih,
+                  nilai: prev.nilai + nilai,
+                  trip: prev.trip + 1,
+                );
+              }
+
+              final avgHargaJual = aggBersihPks > Decimal.zero && aggNilaiJual > Decimal.zero
+                  ? (aggNilaiJual / aggBersihPks).toDecimal(scaleOnInfinitePrecision: 2)
+                  : Decimal.zero;
+
               final items = filtered.take(limit).map((k) => {
                 'kode_pengiriman': k.kodePengiriman,
                 'tanggal': k.tanggalKirim.toIso8601String().split('T').first,
@@ -747,63 +889,179 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               return jsonEncode({
                 'status': 'success',
                 'total_ditemukan': filtered.length,
+                'ringkasan_agregasi': {
+                  'jumlah_selesai': countSelesai,
+                  'jumlah_belum_selesai': countDikirim,
+                  'total_berat_kirim_kg': aggKirim.toString(),
+                  'total_berat_sampai_kg': aggSampai.toString(),
+                  'total_berat_bersih_pks_kg': aggBersihPks.toString(),
+                  'total_nilai_jual_rp': aggNilaiJual.toString(),
+                  'rata_rata_harga_jual_per_kg': avgHargaJual.toString(),
+                  'ringkasan_per_pabrik': perPabrik.entries.map((e) => {
+                    'nama_pabrik': e.key,
+                    'jumlah_trip': e.value.trip,
+                    'total_berat_kirim_kg': e.value.kirim.toString(),
+                    'total_berat_bersih_pks_kg': e.value.bersih.toString(),
+                    'total_nilai_jual_rp': e.value.nilai.toString(),
+                  }).toList(),
+                },
                 'data': items,
               });
 
             case 'get_rekap_finansial_periode':
-              final startStr = args['tanggal_mulai'] as String;
-              final endStr = args['tanggal_akhir'] as String;
-              final label = args['label_periode'] as String? ?? '$startStr s/d $endStr';
-
-              final start = DateTime.parse(startStr);
-              final end = DateTime.parse(endStr);
-              final endAdjusted = DateTime(end.year, end.month, end.day, 23, 59, 59);
-
-              final summary = await dashboardRepo.getKartuBulanIniSummary(start, endAdjusted, label);
-              final labaList = await dashboardRepo.getLabaBersihHarian(start, endAdjusted);
-              Decimal totalLaba = Decimal.zero;
-              Decimal totalOps = Decimal.zero;
-              for (final l in labaList) {
-                totalLaba += l.labaBersih;
-                totalOps += l.totalPengeluaran;
+              final startStr = args['tanggal_mulai'] as String?;
+              final endStr = args['tanggal_akhir'] as String?;
+              final start = startStr != null ? DateTime.tryParse(startStr) : null;
+              final end = endStr != null ? DateTime.tryParse(endStr) : null;
+              if (start == null || end == null) {
+                return jsonEncode({
+                  'status': 'error',
+                  'message': 'Parameter tanggal_mulai dan tanggal_akhir wajib format YYYY-MM-DD',
+                });
               }
+              final label = args['label_periode'] as String? ?? '$startStr s/d $endStr';
+              final endAdjusted = DateTime(end.year, end.month, end.day, 23, 59, 59);
+              final data = await _loadPeriodFinancialTotals(dashboardRepo, start, endAdjusted, label);
 
               return jsonEncode({
                 'status': 'success',
                 'periode': label,
-                'omzet_penjualan_pabrik': summary.penjualan.totalNilai.toString(),
-                'tonase_jual_kg': summary.penjualan.totalBeratBersihKg.toString(),
-                'jumlah_do': summary.penjualan.jumlahTransaksi,
-                'beban_pembelian_petani_hpp': summary.pembelian.totalNilai.toString(),
-                'tonase_beli_kg': summary.pembelian.totalBeratBersihKg.toString(),
-                'jumlah_nota': summary.pembelian.jumlahTransaksi,
-                'margin_kotor': summary.margin.toString(),
-                'biaya_operasional': totalOps.toString(),
-                'laba_bersih': totalLaba.toString(),
+                'omzet_penjualan_pabrik': data.summary.penjualan.totalNilai.toString(),
+                'tonase_jual_kg': data.summary.penjualan.totalBeratBersihKg.toString(),
+                'jumlah_do': data.summary.penjualan.jumlahTransaksi,
+                'beban_pembelian_petani_hpp': data.summary.pembelian.totalNilai.toString(),
+                'tonase_beli_kg': data.summary.pembelian.totalBeratBersihKg.toString(),
+                'jumlah_nota': data.summary.pembelian.jumlahTransaksi,
+                'margin_kotor': data.summary.margin.toString(),
+                'biaya_operasional': data.totalOps.toString(),
+                'laba_bersih': data.totalLabaBersih.toString(),
               });
+
+            case 'get_analisis_rincian_periode':
+              final startStr = args['tanggal_mulai'] as String?;
+              final endStr = args['tanggal_akhir'] as String?;
+              final start = startStr != null ? DateTime.tryParse(startStr) : null;
+              final end = endStr != null ? DateTime.tryParse(endStr) : null;
+              if (start == null || end == null) {
+                return jsonEncode({
+                  'status': 'error',
+                  'message': 'Parameter tanggal_mulai dan tanggal_akhir wajib format YYYY-MM-DD',
+                });
+              }
+              final endAdjusted = DateTime(end.year, end.month, end.day, 23, 59, 59);
+              final jenis = (args['jenis_rincian'] as String?)?.toLowerCase().trim() ?? 'semua';
+
+              final result = <String, dynamic>{
+                'status': 'success',
+                'periode': '$startStr s/d $endStr',
+              };
+
+              if (jenis == 'semua' || jenis == 'buah') {
+                final bBuah = await dashboardRepo.getBreakdownJenisBuah(start, endAdjusted);
+                final Map<String, ({Decimal bersih, Decimal nilai})> mapBuah = {};
+                for (final b in bBuah) {
+                  final prev = mapBuah[b.jenisBuah] ?? (bersih: Decimal.zero, nilai: Decimal.zero);
+                  mapBuah[b.jenisBuah] = (
+                    bersih: prev.bersih + b.totalBeratBersihKg,
+                    nilai: prev.nilai + b.totalNilai,
+                  );
+                }
+                result['breakdown_jenis_buah'] = mapBuah.entries.map((e) => {
+                  'jenis_buah': e.key,
+                  'total_berat_bersih_kg': e.value.bersih.toString(),
+                  'total_nilai_rp': e.value.nilai.toString(),
+                }).toList();
+              }
+
+              if (jenis == 'semua' || jenis == 'pabrik') {
+                final bPabrik = await dashboardRepo.getBreakdownPabrik(start, endAdjusted);
+                final Map<String, ({Decimal bersih, Decimal nilai})> mapPabrik = {};
+                for (final p in bPabrik) {
+                  final prev = mapPabrik[p.namaPabrik] ?? (bersih: Decimal.zero, nilai: Decimal.zero);
+                  mapPabrik[p.namaPabrik] = (
+                    bersih: prev.bersih + p.totalBeratBersihKg,
+                    nilai: prev.nilai + p.totalNilaiJual,
+                  );
+                }
+                result['breakdown_pabrik'] = mapPabrik.entries.map((e) => {
+                  'nama_pabrik': e.key,
+                  'total_berat_bersih_kg': e.value.bersih.toString(),
+                  'total_nilai_jual_rp': e.value.nilai.toString(),
+                }).toList();
+              }
+
+              if (jenis == 'semua' || jenis == 'pengeluaran') {
+                final bExp = await dashboardRepo.getBreakdownPengeluaran(start, endAdjusted);
+                final Map<String, Decimal> mapExp = {};
+                for (final o in bExp) {
+                  mapExp[o.jenisPengeluaran] = (mapExp[o.jenisPengeluaran] ?? Decimal.zero) + o.totalNominal;
+                }
+                result['breakdown_pengeluaran'] = mapExp.entries.map((e) => {
+                  'kategori': e.key,
+                  'total_nominal_rp': e.value.toString(),
+                }).toList();
+              }
+
+              if (jenis == 'semua' || jenis == 'pembayaran') {
+                final bPay = await dashboardRepo.getBreakdownMetodePembayaran(start, endAdjusted);
+                final Map<String, ({int jumlah, Decimal nilai})> mapPay = {};
+                for (final m in bPay) {
+                  final prev = mapPay[m.metode] ?? (jumlah: 0, nilai: Decimal.zero);
+                  mapPay[m.metode] = (
+                    jumlah: prev.jumlah + m.jumlahTransaksi,
+                    nilai: prev.nilai + m.totalNilai,
+                  );
+                }
+                result['breakdown_metode_pembayaran'] = mapPay.entries.map((e) => {
+                  'metode': e.key,
+                  'jumlah_transaksi': e.value.jumlah,
+                  'total_nilai_rp': e.value.nilai.toString(),
+                }).toList();
+              }
+
+              if (jenis == 'tren_harian') {
+                final tren = await dashboardRepo.getLabaBersihHarian(start, endAdjusted);
+                result['tren_harian'] = tren.take(31).map((t) => {
+                  'tanggal': t.tanggal.toIso8601String().split('T').first,
+                  'penjualan_rp': t.totalPenjualan.toString(),
+                  'pembelian_rp': t.totalPembelian.toString(),
+                  'pengeluaran_rp': t.totalPengeluaran.toString(),
+                  'laba_bersih_rp': t.labaBersih.toString(),
+                }).toList();
+              }
+
+              return jsonEncode(result);
 
             case 'query_pengeluaran_operasional':
               final kategori = (args['kategori'] as String?)?.toLowerCase().trim();
               final startStr = args['tanggal_mulai'] as String?;
               final endStr = args['tanggal_akhir'] as String?;
-              final limit = (args['limit'] as num?)?.toInt() ?? 20;
+              final limit = ((args['limit'] as num?)?.toInt() ?? 20).clamp(1, 50);
 
-              DateTime? start = startStr != null ? DateTime.tryParse(startStr) : null;
-              DateTime? end = endStr != null ? DateTime.tryParse(endStr) : null;
+              final start = startStr != null ? DateTime.tryParse(startStr) : null;
+              final end = endStr != null ? DateTime.tryParse(endStr) : null;
 
-              final res = await pengeluaranRepo.fetchPengeluaran(
+              final allMatched = await pengeluaranRepo.fetchAllPengeluaranForExport(
                 startDate: start,
                 endDate: end,
-                pageSize: 100,
               );
 
-              var filtered = res.items;
+              var filtered = allMatched;
               if (kategori != null && kategori.isNotEmpty) {
                 filtered = filtered.where((o) {
                   final name = (o.jenisPengeluaranNama ?? '').toLowerCase();
                   final ket = (o.keterangan ?? '').toLowerCase();
                   return name.contains(kategori) || ket.contains(kategori);
                 }).toList();
+              }
+
+              Decimal aggNominal = Decimal.zero;
+              final Map<String, ({Decimal nominal, int count})> perKat = {};
+              for (final o in filtered) {
+                aggNominal += o.nominal;
+                final kat = o.jenisPengeluaranNama ?? 'Operasional';
+                final prev = perKat[kat] ?? (nominal: Decimal.zero, count: 0);
+                perKat[kat] = (nominal: prev.nominal + o.nominal, count: prev.count + 1);
               }
 
               final items = filtered.take(limit).map((o) => {
@@ -817,17 +1075,35 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               return jsonEncode({
                 'status': 'success',
                 'total_ditemukan': filtered.length,
+                'ringkasan_agregasi': {
+                  'total_nominal_rp': aggNominal.toString(),
+                  'ringkasan_per_kategori': perKat.entries.map((e) => {
+                    'kategori': e.key,
+                    'jumlah_catatan': e.value.count,
+                    'total_nominal_rp': e.value.nominal.toString(),
+                  }).toList(),
+                },
                 'data': items,
               });
 
             case 'get_status_saldo_kas':
               final saldo = await saldoRepo.getSaldoRingkasan();
+              List<Map<String, dynamic>> topupTerbaru = [];
+              try {
+                final topups = await saldoRepo.fetchAllTopupForPeriod();
+                topupTerbaru = topups.take(10).map((tp) => {
+                  'tanggal': tp.tanggal.toIso8601String().split('T').first,
+                  'nominal': tp.nominal.toString(),
+                  'keterangan': tp.keterangan ?? '-',
+                }).toList();
+              } catch (_) {}
               return jsonEncode({
                 'status': 'success',
                 'modal_awal_topup_disetor': saldo.totalTopup.toString(),
                 'total_pemakaian_beli_tbs': saldo.totalPemakaian.toString(),
                 'sisa_saldo_kas_operasional': saldo.sisaSaldo.toString(),
                 'kondisi': !saldo.isLowOrExhausted ? 'Aman' : 'Kritis / Habis',
+                'riwayat_topup_terbaru': topupTerbaru,
               });
 
             case 'cari_petani_penjual':
@@ -837,7 +1113,7 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
               if (nama != null && nama.isNotEmpty) {
                 filtered = filtered.where((p) => p.nama.toLowerCase().contains(nama)).toList();
               }
-              final items = filtered.take(20).map((p) => {
+              final items = filtered.take(25).map((p) => {
                 'id': p.id,
                 'nama': p.nama,
                 'no_telepon': p.noTelepon ?? '-',
@@ -875,6 +1151,10 @@ class AiAnalyticsController extends StateNotifier<AiAnalyticsState> {
         chatHistory: state.chatMessages,
         dashboardFinancialContext: dashboardContext,
         toolExecutor: executeDatabaseTool,
+        totalTransaksiCount: totalTrxCount,
+        totalPengirimanCount: totalKrmCount,
+        totalPengeluaranCount: totalExpCount,
+        referenceNow: now,
       );
 
       final aiMsg = AiChatMessage(

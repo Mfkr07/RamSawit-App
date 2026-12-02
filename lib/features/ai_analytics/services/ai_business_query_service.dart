@@ -173,6 +173,27 @@ class AiBusinessQueryService {
     return null;
   }
 
+  static const List<String> _namaBulanIndo = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  static String _formatTanggalIndo(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = _namaBulanIndo[date.month - 1];
+    return '$day $month ${date.year}';
+  }
+
   /// Penanganan Kueri Biaya Pembelian & Pengeluaran berdasarkan Tanggal Spesifik
   static AiQueryResponse _handleDateSpecificCostQuery({
     required String query,
@@ -181,7 +202,7 @@ class AiBusinessQueryService {
     required List<Pengeluaran> pengeluaranList,
   }) {
     final targetDate = dateMatch ?? DateTime.now();
-    final dateStr = DateFormat('dd MMMM yyyy', 'id_ID').format(targetDate);
+    final dateStr = _formatTanggalIndo(targetDate);
 
     // Filter transaksi pembelian pada tanggal yang diminta
     final trxMatched = transaksiList.where((t) {
@@ -220,7 +241,7 @@ class AiBusinessQueryService {
     if (trxMatched.isEmpty && expMatched.isEmpty) {
       final sampleTrx = transaksiList.isNotEmpty ? transaksiList.first : null;
       final saranTanggal = sampleTrx != null
-          ? DateFormat('dd MMMM yyyy', 'id_ID').format(sampleTrx.tanggalTransaksi)
+          ? _formatTanggalIndo(sampleTrx.tanggalTransaksi)
           : 'tanggal aktif lainnya';
 
       return AiQueryResponse(
@@ -506,18 +527,18 @@ class AiBusinessQueryService {
 
     return AiQueryResponse(
       text:
-          '**Ringkasan Kinerja Keuangan & Margin Laba:**\n\n'
-          '• **Total Pembelian Buah TBS:** ${_formatRupiah(totalBeli)} (${_formatKg(totalKgBeli)})\n'
-          '• **Total Penjualan ke Pabrik:** ${_formatRupiah(totalJual)} (${_formatKg(totalKgJual)})\n'
-          '• **Total Biaya Operasional:** ${_formatRupiah(totalOperasional)}\n'
-          '• **Estimasi Laba Bersih Operasional:** **${_formatRupiah(estimasiLabaKotor)}**\n\n'
-          '💡 *Catatan:* Perhitungan ini merefleksikan seluruh transaksi aktif yang terdata di sistem lokal.',
+          '**Ringkasan Kinerja Keuangan & Margin Laba (Mode Lokal):**\n\n'
+          '• **Pembelian Buah TBS (Sampel Aktif):** ${_formatRupiah(totalBeli)} (${_formatKg(totalKgBeli)})\n'
+          '• **Penjualan ke Pabrik (Sampel):** ${_formatRupiah(totalJual)} (${_formatKg(totalKgJual)})\n'
+          '• **Biaya Operasional (Sampel):** ${_formatRupiah(totalOperasional)}\n'
+          '• **Selisih Bersih Operasional (Sampel):** **${_formatRupiah(estimasiLabaKotor)}**\n\n'
+          '💡 *Catatan:* Perhitungan ini dihitung deterministik dari ${transaksiList.where((e) => !e.isDibatalkan).length} transaksi aktif, ${pengirimanList.length} pengiriman, dan ${pengeluaranList.length} pengeluaran yang dimuat di memori lokal.',
       suggestions: [
         'Berapa harga beli TBS rekomendasi besok?',
         'Pabrik mana yang potongannya paling tinggi?',
       ],
       metrics: {
-        'Estimasi Laba': _formatRupiah(estimasiLabaKotor),
+        'Selisih Sampel': _formatRupiah(estimasiLabaKotor),
         'Tonase Beli': _formatKg(totalKgBeli),
       },
     );
@@ -546,13 +567,13 @@ class AiBusinessQueryService {
     return AiQueryResponse(
       text:
           '**$introHeading**\n\n'
-          'Saya adalah asisten cerdas yang dirancang khusus untuk membantu pemilik dan pengelola RAM Timbangan Kelapa Sawit dalam mengambil keputusan bisnis berbasis data riil secara akurat dan presisi.\n\n'
+          'Saya siap membantu pemilik dan pengelola RAM Timbangan Kelapa Sawit menganalisis data operasional secara jujur dan objektif.\n\n'
           '**Apa saja yang dapat saya bantu?**\n'
           '1. **Kalkulasi & Audit Pembelian TBS:** Cek total tonase dan pengeluaran modal pembelian dari petani pada hari ini, kemarin, atau tanggal tertentu.\n'
           '2. **Analisis Kinerja Pabrik (PKS):** Mengetahui pabrik mana yang memberikan potongan sortasi terendah/tertinggi atau harga netto paling menguntungkan.\n'
           '3. **Rekomendasi Harga Beli Petani:** Memberikan simulasi patokan harga beli aman agar RAM tetap memperoleh margin laba yang sehat setelah memperhitungkan biaya operasional dan sortasi.\n'
-          '4. **Laba Rugi & Arus Kas:** Memantau estimasi selisih keuntungan antara penjualan ke PKS dikurangi pembelian dari petani dan pos pengeluaran operasional.\n\n'
-          '📊 *Status Data Terkini:* Sistem mendeteksi **$activeTrx transaksi aktif**, **${pengirimanList.length} nota pabrik**, dan **${pengeluaranList.length} pos operasional**.',
+          '4. **Laba Rugi & Arus Kas:** Memantau selisih keuntungan antara penjualan ke PKS dikurangi pembelian dari petani dan pos pengeluaran operasional.\n\n'
+          '📊 *Sampel Data Dimuat:* **$activeTrx transaksi aktif**, **${pengirimanList.length} nota pabrik**, dan **${pengeluaranList.length} pos operasional**.',
       suggestions: [
         'Berapa total pembelian hari ini?',
         'Pabrik mana yang potongannya paling tinggi?',
@@ -561,12 +582,12 @@ class AiBusinessQueryService {
       ],
       metrics: {
         'Peran AI': 'Konsultan Bisnis RAM',
-        'Data Siap': '$activeTrx Pembelian',
+        'Sampel Siap': '$activeTrx Pembelian',
       },
     );
   }
 
-  /// Tampilan Standar Asisten AI
+  /// Tampilan Standar Asisten AI (Fallback Deterministik Lokal)
   static AiQueryResponse _handleDefaultAssistantOverview({
     required List<TransaksiRingkasan> transaksiList,
     required List<PengirimanPabrik> pengirimanList,
@@ -576,21 +597,19 @@ class AiBusinessQueryService {
 
     return AiQueryResponse(
       text:
-          'Saya siap membantu menganalisis seluruh data operasional timbangan Anda. '
-          'Saat ini sistem terhubung dengan **$activeTrx transaksi pembelian**, **${pengirimanList.length} pengiriman pabrik**, '
-          'dan **${pengeluaranList.length} pos pengeluaran**.\n\n'
-          'Anda dapat menanyakan misalnya:\n'
+          'Saat ini kueri diproses oleh mesin cadangan deterministik lokal (tanpa LLM aktif), sehingga hanya dapat menjawab topik terstruktur berikut dari sampel **$activeTrx transaksi pembelian**, **${pengirimanList.length} pengiriman pabrik**, dan **${pengeluaranList.length} pos pengeluaran**:\n\n'
           '• *"Berapa total biaya yang dikeluarkan untuk pembelian pada tanggal xx?"*\n'
           '• *"Pabrik mana yang potongannya paling tinggi?"*\n'
           '• *"Berapa harga beli TBS rekomendasi besok?"*\n'
-          '• *"Berapa total pengeluaran operasional?"*',
+          '• *"Berapa total pengeluaran operasional?"*\n'
+          '• *"Ringkasan laba rugi"*',
       suggestions: [
         'Berapa total pembelian hari ini?',
         'Pabrik mana yang potongannya paling tinggi?',
         'Berapa harga beli TBS rekomendasi besok?',
       ],
       metrics: {
-        'Status Data': 'Live Supabase Terhubung',
+        'Mode Analisis': 'Cadangan Lokal',
         'Engine': 'TBS Deterministic Math',
       },
     );
