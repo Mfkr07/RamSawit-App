@@ -110,5 +110,15 @@ Setiap organisasi baru hanya perlu mengeksekusi satu skrip SQL di Supabase:
 
 ---
 
+## 👥 Tim Pengembang
+
+- **[@Mfkr07](https://github.com/Mfkr07)** — Project Lead, Arsitektur Inti (Drift & Supabase) & AI Agentic Engine
+- **[@dappademon](https://github.com/dappademon)** — Auth, Multi-Tenant Sync, Modul Transaksi TBS & Integrasi Mobile
+- **[@Kukingcode](https://github.com/Kukingcode)** — Modul Pengiriman Pabrik & Pengeluaran, CI/CD & Build Release
+- **[@CresRajaIblis](https://github.com/CresRajaIblis)** — Modul Saldo, Dashboard & Laporan Keuangan, serta AI Analytics
+- **[@BonifasiusHabel](https://github.com/BonifasiusHabel)** — QA Testing, Dokumentasi Sistem & UI/UX Mobile
+
+---
+
 ## 📜 Lisensi
 Dikembangkan untuk modernisasi operasional industri kelapa sawit Indonesia. Hak cipta dilindungi.
