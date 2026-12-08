@@ -87,7 +87,7 @@ void main() {
       final mockClient = MockClient((req) async {
         expect(req.url.toString(), equals('https://custom-portal.example.com/version.json'));
         return http.Response(
-          jsonEncode({'latest_version': '2.6.1', 'version_code': 2601}),
+          jsonEncode({'latest_version': '99.0.0', 'version_code': 99000}),
           200,
         );
       });
@@ -95,7 +95,7 @@ void main() {
       final fetched = await secondInstance.checkForUpdate(httpClient: mockClient);
       expect(fetched, isNotNull);
       expect(fetched!.hasUpdate, isTrue);
-      expect(fetched.latestVersion, equals('2.6.1'));
+      expect(fetched.latestVersion, equals('99.0.0'));
     });
   });
 }

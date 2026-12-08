@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:transaksi_sawit_app/core/database/app_database.dart';
 import 'package:transaksi_sawit_app/core/supabase_client.dart';
+import 'package:transaksi_sawit_app/core/utils/app_exception_helper.dart';
 
 /// Status koneksi & sinkronisasi
 enum SyncStatus {
@@ -68,6 +69,9 @@ abstract class SyncRemoteAdapter {
 }
 
 class _SupabaseSyncRemoteAdapter implements SyncRemoteAdapter {
+  static const int _pageSize = 500;
+  static const int _itemBatchSize = 40;
+
   final SupabaseClient _client;
 
   _SupabaseSyncRemoteAdapter(this._client);
@@ -93,13 +97,53 @@ class _SupabaseSyncRemoteAdapter implements SyncRemoteAdapter {
     String? updatedSinceIso,
     bool hasUpdatedAt = true,
   }) async {
-    var query = _client.from(table).select();
-    if (updatedSinceIso != null && updatedSinceIso.isNotEmpty) {
-      final col = hasUpdatedAt ? 'updated_at' : 'created_at';
-      query = query.gte(col, updatedSinceIso);
+    final filterCol = (updatedSinceIso != null && updatedSinceIso.isNotEmpty)
+        ? (hasUpdatedAt ? 'updated_at' : 'created_at')
+        : null;
+    try {
+      return await _pullPaginated(
+        table,
+        filterCol: filterCol,
+        updatedSinceIso: updatedSinceIso,
+      );
+    } on PostgrestException catch (e) {
+      // Fallback aman apabila tabel pada DB lama belum memiliki kolom updated_at
+      if (e.code == '42703' && filterCol == 'updated_at') {
+        return _pullPaginated(
+          table,
+          filterCol: 'created_at',
+          updatedSinceIso: updatedSinceIso,
+        );
+      }
+      rethrow;
     }
-    final res = await query;
-    return List<Map<String, dynamic>>.from(res);
+  }
+
+  Future<List<Map<String, dynamic>>> _pullPaginated(
+    String table, {
+    String? filterCol,
+    String? updatedSinceIso,
+  }) async {
+    final results = <Map<String, dynamic>>[];
+    var offset = 0;
+
+    while (true) {
+      var query = _client.from(table).select();
+      if (filterCol != null &&
+          updatedSinceIso != null &&
+          updatedSinceIso.isNotEmpty) {
+        query = query.gte(filterCol, updatedSinceIso);
+      }
+      final res = await query
+          .order('id', ascending: true)
+          .range(offset, offset + _pageSize - 1);
+      final page = List<Map<String, dynamic>>.from(res);
+      results.addAll(page);
+      if (page.length < _pageSize) break;
+      offset += _pageSize;
+    }
+
+    return results;
   }
 
   @override
@@ -107,11 +151,17 @@ class _SupabaseSyncRemoteAdapter implements SyncRemoteAdapter {
     List<String> transaksiIds,
   ) async {
     if (transaksiIds.isEmpty) return const [];
-    final res = await _client
-        .from('transaksi_item')
-        .select()
-        .inFilter('transaksi_id', transaksiIds);
-    return List<Map<String, dynamic>>.from(res);
+    final results = <Map<String, dynamic>>[];
+    // Bagi ID transaksi menjadi batch kecil agar panjang URL GET PostgREST
+    // tidak melewati batas HTTP 400 pada proxy/gateway Supabase.
+    for (final chunk in SyncEngine.chunkList(transaksiIds, _itemBatchSize)) {
+      final res = await _client
+          .from('transaksi_item')
+          .select()
+          .inFilter('transaksi_id', chunk);
+      results.addAll(List<Map<String, dynamic>>.from(res));
+    }
+    return results;
   }
 }
 
@@ -154,6 +204,18 @@ class SyncEngine extends StateNotifier<SyncEngineState> {
   void stopPeriodicSync() {
     _periodicTimer?.cancel();
     _periodicTimer = null;
+  }
+
+  /// Memecah list besar menjadi potongan berukuraan maks [chunkSize] untuk query aman.
+  static List<List<T>> chunkList<T>(List<T> items, int chunkSize) {
+    if (items.isEmpty || chunkSize <= 0) return const [];
+    final chunks = <List<T>>[];
+    for (var i = 0; i < items.length; i += chunkSize) {
+      final end =
+          (i + chunkSize > items.length) ? items.length : i + chunkSize;
+      chunks.add(items.sublist(i, end));
+    }
+    return chunks;
   }
 
   static String _formatDateOnly(DateTime dt) {
@@ -296,7 +358,7 @@ class SyncEngine extends StateNotifier<SyncEngineState> {
       if (!mounted) return;
       state = state.copyWith(
         status: SyncStatus.error,
-        errorMessage: e.toString(),
+        errorMessage: AppExceptionHelper.toUserFriendlyMessage(e),
         unsyncedCount: remaining,
       );
     }

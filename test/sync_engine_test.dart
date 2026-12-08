@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:transaksi_sawit_app/core/database/app_database.dart';
 import 'package:transaksi_sawit_app/core/sync/sync_engine.dart';
 import 'package:transaksi_sawit_app/core/sync/sync_status_bar.dart';
@@ -47,6 +48,17 @@ class _FakeSyncRemoteAdapter implements SyncRemoteAdapter {
     List<String> transaksiIds,
   ) async {
     return const [];
+  }
+}
+
+class _ThrowingPullAdapter extends _FakeSyncRemoteAdapter {
+  @override
+  Future<List<Map<String, dynamic>>> pullTable(
+    String table, {
+    String? updatedSinceIso,
+    bool hasUpdatedAt = true,
+  }) async {
+    throw const PostgrestException(message: 'Bad Request', code: '400');
   }
 }
 
@@ -260,6 +272,22 @@ void main() {
         find.text('1 transaksi tersimpan lokal (menunggu koneksi)'),
         findsOneWidget,
       );
+    });
+
+    test('chunkList splits large ID lists cleanly and syncNow translates PostgrestException', () async {
+      final ids = List.generate(95, (i) => 'trx-uuid-$i');
+      final chunks = SyncEngine.chunkList(ids, 40);
+      expect(chunks.length, equals(3));
+      expect(chunks[0].length, equals(40));
+      expect(chunks[1].length, equals(40));
+      expect(chunks[2].length, equals(15));
+      expect(SyncEngine.chunkList(<String>[], 40), isEmpty);
+
+      final engine = SyncEngine(db, null, _ThrowingPullAdapter());
+      await engine.syncNow();
+      expect(engine.state.status, equals(SyncStatus.error));
+      expect(engine.state.errorMessage, equals('Kendala database: Bad Request'));
+      engine.dispose();
     });
   });
 }
