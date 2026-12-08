@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD) — RamSawit
 ## Sistem Aplikasi Kasir & Manajemen Loading Ramp Transaksi Buah Kelapa Sawit (TBS)
 
-**Versi:** 2.5.4 (Build 9)  
+**Versi:** 2.5.10 (Build 13) • Skema DB v2.6.0  
 **Status:** Production Ready  
 **Target Platform:** Native Desktop Windows (`.exe` x64) & Native Mobile Android (`.apk`) — Single Responsive Codebase  
 **Arsitektur Data:** Hybrid Offline-First (Drift SQLite Lokal + Supabase PostgreSQL Cloud + Riverpod SyncEngine)  
@@ -46,7 +46,7 @@ Aplikasi menerapkan kontrol hak akses berbasis peran (*Role-Based Access Control
 | **Master Data Penjual (Petani)** | Full Akses | Full Akses | Tambah baru inline di form timbangan atau kelola list |
 | **Master Jenis Buah** | Full Akses | Read-Only | TB (Tandan Besar), TK (Tandan Kecil), BR (Berondolan) |
 | **Pengiriman Buah ke Pabrik (PKS)** | Full Akses | Full Akses | Input Fase 1 (berangkat) dan Fase 2 (hasil slip PKS) |
-| **Master Data Pabrik (PKS)** | Full Akses | Read-Only | Pendaftaran mitra pabrik kelapa sawit tujuan |
+| **Master Data Pabrik (PKS)** | Full Akses | Full Akses | Pendaftaran & pengelolaan mitra pabrik kelapa sawit tujuan |
 | **Pencatatan Pengeluaran Operasional** | Full Akses | Full Akses | Kasir dapat mencatat operasional harian (BBM, konsumsi) |
 | **Kelola Jenis Pengeluaran (Kategori)** | Full Akses | **Disembunyikan** | Hanya admin yang boleh menambah/mengubah kategori biaya |
 | **Saldo / Dana Modal Kasir** | Full Akses | **Disembunyikan** | Monitoring kas masuk, kas terpakai, dan sisa modal |
@@ -66,7 +66,7 @@ Aplikasi menerapkan kontrol hak akses berbasis peran (*Role-Based Access Control
   - **Windows Desktop:** Native executable (`.exe` x64 release), mendukung window sizing, keyboard shortcut (`Ctrl+N`, `Ctrl+F`, `Esc`), navigasi sidebar enterprise, dan printer kasir.
   - **Android Mobile:** Native package (`.apk` arm64/armeabi-v7a), responsive touch UI, bottom navigation, share sheet PDF, dan layout adaptif portrait.
 - **Database Cloud:** Supabase (PostgreSQL 15+, Supabase Auth, Row Level Security, Realtime, Trigram search `pg_trgm`, `pgcrypto`).
-- **Database Lokal (Offline-First):** Drift (SQLite engine via `drift` & `drift_flutter`) — berkas basis data `sawit_offline_db.sqlite`, schema version 2.
+- **Database Lokal (Offline-First):** Drift (SQLite engine via `drift` & `drift_flutter`) — berkas basis data `sawit_offline_db.sqlite`, schema version 3.
 - **State Management & Sinkronisasi:** Flutter Riverpod (`flutter_riverpod` / `riverpod_annotation`) menggerakkan `SyncEngine` (`StateNotifier`), background sync periodic timer 30 detik, antrean data lokal `isSynced`, dan komponen `SyncStatusBar`.
 - **Tipe Data Finansial:** Package `decimal` & `BigInt` untuk seluruh kalkulasi uang dan berat sebelum disimpan ke database (`numeric(12,2)` / `numeric(14,2)`). Dilarang menggunakan `double` primitif.
 - **Visualisasi & Grafik:** `fl_chart` (Time-series multiline tren tonase/nilai dan pie chart persentase distribusi).
@@ -77,7 +77,7 @@ Aplikasi menerapkan kontrol hak akses berbasis peran (*Role-Based Access Control
 
 ---
 
-## 5. Ruang Lingkup Sistem (v2.5.4)
+## 5. Ruang Lingkup Sistem (v2.5.10)
 
 ### 5.1 In Scope
 1. **Setup Organisasi & Multi-Tenant (BYOD):** Input URL Supabase dan public anon key organisasi, tersimpan aman di `flutter_secure_storage`.
@@ -181,7 +181,7 @@ flowchart TD
 ### 7.1 Autentikasi & Keamanan Sesi
 - **FR-1.1:** Login menggunakan email dan kata sandi terdaftar pada Supabase Auth.
 - **FR-1.2:** Sesi login dibatasi maksimal **24 jam sejak waktu login**. Jika melebihi 24 jam, sistem secara otomatis melakukan logout paksa dan menampilkan pesan: *"Sesi login Anda telah berakhir demi keamanan (maksimal 24 jam). Silakan masuk kembali."*
-- **FR-1.3:** Pengecekan usia sesi dilakukan pada saat aplikasi dibuka dan secara periodik setiap 15 menit selama aplikasi aktif di background/foreground.
+- **FR-1.3:** Pengecekan usia sesi dilakukan pada saat aplikasi dibuka dan secara periodik setiap 1 menit selama aplikasi aktif di background/foreground.
 - **FR-1.4:** Role pengguna (`admin` atau `kasir`) disimpan pada tabel `profiles` dan diverifikasi di setiap modul antarmuka.
 
 ### 7.2 Manajemen Data Penjual (Petani)
@@ -205,7 +205,7 @@ flowchart TD
 - **FR-3.6:** **Pilihan Metode Pembayaran:** Kasir wajib memilih **Tunai** atau **Non Tunai (Transfer)**:
   - **Tunai (Default):** Mengurangi Sisa Saldo Kas Modal timbangan pada modul Saldo (§7.10).
   - **Non Tunai:** Pembayaran melalui transfer rekening bank; **TIDAK mengurangi** saldo fisik kas modal timbangan.
-- **FR-3.7:** Pembatalan transaksi (status `dibatalkan`) wajib menyertakan alasan pembatalan dan tidak menghapus baris data fisik untuk kebutuhan audit.
+- **FR-3.7:** Pembatalan transaksi (status `dibatalkan`) wajib menyertakan alasan pembatalan pada kolom `alasan_pembatalan` (tanpa menimpa `catatan` asli) dan tidak menghapus baris data fisik untuk kebutuhan audit. Baik `admin` maupun `kasir` berhak membatalkan transaksi.
 
 ### 7.4 Modul Pengiriman TBS ke Pabrik Kelapa Sawit (PKS - 2 Fase)
 - **FR-4.1:** Alur pencatatan pengiriman pabrik dibagi menjadi 2 fase yang independen:
@@ -295,7 +295,7 @@ flowchart TD
 ```
 lib/
  ├─ core/
- │   ├─ database/                  # Drift SQLite Engine (AppDatabase, tables.dart, version 2)
+ │   ├─ database/                  # Drift SQLite Engine (AppDatabase, tables.dart, version 3)
  │   ├─ services/                  # AI endpoint, update service, session storage
  │   ├─ sync/                      # SyncEngine (StateNotifier), SyncStatusBar widget
  │   ├─ theme/                     # IBM Carbon Design tokens, typography IBM Plex Sans
@@ -345,9 +345,9 @@ lib/
    - Akun dengan role `kasir` tidak dapat melihat tab Margin Keuntungan, tidak melihat kartu Laba Bersih, tidak dapat mengakses modul Saldo Modal, dan tidak dapat mengekspor laporan pendapatan laba/rugi.
 6. **Stabilitas Binary Multi-Platform:**
    - Kompilasi Windows Desktop Release (`RamSawit.exe`) berjalan mulus tanpa crash memory leak.
-   - Kompilasi Android Release (`RamSawit_V.2.5.4.apk`) terpasang dan berjalan lancar di perangkat fisik Android.
+   - Kompilasi Android Release (`RamSawit_V.2.5.10_arm64.apk`) terpasang dan berjalan lancar di perangkat fisik Android.
 7. **Pembaruan Sistem Terdistribusi:**
    - Saat file `version.json` di Vercel Portal dinaikkan, aplikasi mendeteksi versi baru dan menampilkan dialog pembaruan dengan tautan unduhan yang valid.
 
 ---
-*Dokumen ini merupakan spesifikasi kebutuhan produk resmi aplikasi RamSawit v2.5.4 dan berlaku sebagai pedoman tunggal bagi seluruh tim pengembang dan AI coding agent.*
+*Dokumen ini merupakan spesifikasi kebutuhan produk resmi aplikasi RamSawit v2.5.10 (Skema v2.6.0) dan berlaku sebagai pedoman tunggal bagi seluruh tim pengembang dan AI coding agent.*

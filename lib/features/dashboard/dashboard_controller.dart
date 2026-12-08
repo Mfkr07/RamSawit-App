@@ -506,6 +506,8 @@ void refreshDashboard(WidgetRef ref) {
   ref.invalidate(trenBeratPenjualanProvider);
   ref.invalidate(breakdownJenisBuahFilteredProvider);
   ref.invalidate(breakdownPabrikFilteredProvider);
+  ref.invalidate(breakdownPengeluaranFilteredProvider);
+  ref.invalidate(breakdownPembayaranFilteredProvider);
   ref.invalidate(recentTransactionsProvider);
   ref.invalidate(recentPengirimanProvider);
 }

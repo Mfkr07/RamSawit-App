@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/database/app_database.dart';
 import '../../core/supabase_client.dart';
 import '../../core/sync/sync_engine.dart';
 import '../../core/tenant_config_service.dart';
@@ -77,6 +79,7 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
   bool _obscureKey = true;
   bool _isSaving = false;
   bool _isTesting = false;
+  bool _hasPopulated = false;
   String? _testResultText;
   bool? _testResultSuccess;
 
@@ -89,11 +92,26 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
   }
 
   void _populateData(TenantConfig config) {
-    if (_namaController.text.isEmpty && _urlController.text.isEmpty) {
+    if (!_hasPopulated) {
+      _hasPopulated = true;
       _namaController.text = config.namaOrganisasi;
       _urlController.text = config.supabaseUrl;
       _keyController.text = config.supabaseAnonKey;
     }
+  }
+
+  /// Isolasi data antar-tenant: keluar sesi lama & bersihkan SQLite lokal sebelum berpindah tenant.
+  Future<void> _isolatePreviousTenantSession() async {
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } catch (_) {}
+    try {
+      await ref.read(appDatabaseProvider).clearAllLocalData();
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('sync_last_pull_iso');
+    } catch (_) {}
   }
 
   Future<void> _testConnection() async {
@@ -168,6 +186,8 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
 
     setState(() => _isSaving = true);
     try {
+      await _isolatePreviousTenantSession();
+
       await ref.read(tenantConfigProvider.notifier).save(
             namaOrganisasi: _namaController.text,
             supabaseUrl: _urlController.text,
@@ -246,6 +266,7 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
 
     if (confirm == true && mounted) {
       setState(() => _isSaving = true);
+      await _isolatePreviousTenantSession();
       await ref.read(tenantConfigProvider.notifier).reset();
       await SupabaseConfig.initialize();
 
@@ -308,15 +329,8 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
                   padding: const EdgeInsets.all(24.0),
                   decoration: BoxDecoration(
                     color: AppColors.canvas,
-                    borderRadius: BorderRadius.circular(8.0),
-                    border: Border.all(color: AppColors.surface2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(2.0),
+                    border: Border.all(color: AppColors.hairline),
                   ),
                   child: Form(
                     key: _formKey,
@@ -366,8 +380,8 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
                             color: AppColors.surface1,
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.surface2),
+                            borderRadius: BorderRadius.circular(2),
+                            border: Border.all(color: AppColors.hairline),
                           ),
                           child: const Text(
                             'Setiap organisasi/bisnis dapat menggunakan proyek Supabase mandiri. Masukkan URL dan Project Anon Key dari dashboard Supabase Anda.',
@@ -504,7 +518,7 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
                             backgroundColor: AppColors.primary,
                             padding: const EdgeInsets.symmetric(vertical: 14),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
                           onPressed: _isSaving ? null : _handleSave,
@@ -534,7 +548,7 @@ class _SetupOrganisasiPageState extends ConsumerState<SetupOrganisasiPage> {
                               side: const BorderSide(color: AppColors.error),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(2),
                               ),
                             ),
                             onPressed: _isSaving ? null : _handleReset,

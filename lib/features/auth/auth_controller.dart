@@ -215,12 +215,12 @@ class AuthController extends StateNotifier<AppAuthState> {
     }
   }
 
-  /// Mendaftarkan akun baru di Supabase Auth
+  /// Mendaftarkan akun baru di Supabase Auth (default ketat 'kasir')
   Future<bool> signUp({
     required String email,
     required String password,
     required String nama,
-    String role = 'admin',
+    String role = 'kasir',
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {

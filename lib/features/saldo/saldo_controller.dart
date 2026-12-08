@@ -102,40 +102,53 @@ class SaldoController extends StateNotifier<SaldoState> {
     final filter = _ref.read(saldoFilterProvider);
 
     try {
-      final ringkasan = await _repository.getSaldoRingkasan(
-        startDate: filter.startDate,
-        endDate: filter.endDate,
-      );
+      final results = await Future.wait<dynamic>([
+        _repository.getSaldoRingkasan(
+          startDate: filter.startDate,
+          endDate: filter.endDate,
+        ),
+        _repository.fetchTopupPaginated(
+          startDate: filter.startDate,
+          endDate: filter.endDate,
+          page: filter.page,
+          pageSize: filter.pageSize,
+        ),
+        _repository.fetchPemakaianHarian(
+          startDate: filter.startDate,
+          endDate: filter.endDate,
+        ),
+        _repository.fetchTransaksiNonTunaiHarian(
+          startDate: filter.startDate,
+          endDate: filter.endDate,
+        ),
+        if (filter.page > 1)
+          _repository.fetchAllTopupForPeriod(
+            startDate: filter.startDate,
+            endDate: filter.endDate,
+          )
+        else
+          Future<List<TopupSaldo>?>.value(null),
+      ]);
 
-      final paginatedTopup = await _repository.fetchTopupPaginated(
-        startDate: filter.startDate,
-        endDate: filter.endDate,
-        page: filter.page,
-        pageSize: filter.pageSize,
-      );
+      final ringkasan = results[0] as SaldoRingkasan;
+      final paginatedTopup = results[1] as dynamic;
+      final pemakaianHarian = results[2] as List<PemakaianSaldoHarian>;
+      final nonTunaiHarian = results[3] as List<TransaksiNonTunaiHarian>;
+      final allTopupsForTimeline =
+          (results[4] as List<TopupSaldo>?) ?? (paginatedTopup.items as List<TopupSaldo>);
 
-      final pemakaianHarian = await _repository.fetchPemakaianHarian(
-        startDate: filter.startDate,
-        endDate: filter.endDate,
-      );
-
-      final mutasiLinimasa = await _repository.fetchMutasiLinimasa(
-        startDate: filter.startDate,
-        endDate: filter.endDate,
-      );
-
-      final nonTunaiHarian = await _repository.fetchTransaksiNonTunaiHarian(
-        startDate: filter.startDate,
-        endDate: filter.endDate,
+      final mutasiLinimasa = _repository.buildMutasiLinimasa(
+        topups: allTopupsForTimeline,
+        pemakaians: pemakaianHarian,
       );
 
       state = state.copyWith(
         ringkasan: ringkasan,
-        topupList: paginatedTopup.items,
+        topupList: paginatedTopup.items as List<TopupSaldo>,
         pemakaianHarianList: pemakaianHarian,
         nonTunaiHarianList: nonTunaiHarian,
         mutasiList: mutasiLinimasa,
-        totalCount: paginatedTopup.totalCount,
+        totalCount: paginatedTopup.totalCount as int,
         isLoading: false,
         clearError: true,
       );

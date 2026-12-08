@@ -1,7 +1,7 @@
 # Desain Database & Arsitektur Data — RamSawit
 ## Spesifikasi Database Cloud (Supabase PostgreSQL 15+) dan Database Lokal (Drift SQLite)
 
-**Versi:** 2.5.4 (Build 9)  
+**Versi:** 2.5.10 (Build 13) • Skema DB v2.6.0  
 **Status Skema:** Production Master Schema (Terkonsolidasi Penuh)  
 **Tingkat Normalisasi Cloud:** 3NF (Third Normal Form) dengan Kolom Generated Stored  
 **Database Cloud:** PostgreSQL 15+ (Supabase Auth, RLS, PostgREST, Trigram `pg_trgm`, UUID `pgcrypto`)  
@@ -188,7 +188,7 @@ erDiagram
 
 ## 3. Skema Fisik Cloud Supabase (PostgreSQL 15+)
 
-Seluruh definisi skrip DDL SQL di bawah ini diambil langsung dari `supabase/master_tenant_schema.sql` (v2.5.4) yang siap dijalankan secara satu langkah (*one-click deploy*) pada setiap instance Supabase baru.
+Seluruh definisi skrip DDL SQL di bawah ini mengacu pada `supabase/master_tenant_schema.sql` (v2.6.0) yang siap dijalankan secara satu langkah (*one-click deploy*) pada setiap instance Supabase baru, disertai migrasi inkremental non-destruktif `supabase/migrations/20261208_security_and_alasan_pembatalan.sql` untuk database produksi aktif.
 
 ### 3.1 Extensions & Profil Pengguna
 ```sql
@@ -777,20 +777,26 @@ CREATE POLICY "admin delete topup_saldo" ON public.topup_saldo
         OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
--- Policy Transaksi & Transaksi Item: Full akses operasional
-CREATE POLICY "authenticated all transaksi" ON public.transaksi
-    FOR ALL TO authenticated USING (TRUE) WITH CHECK (TRUE);
+-- Policy Transaksi & Transaksi Item: Tanpa hard-DELETE pada transaksi (Admin & Kasir boleh void/UPDATE)
+CREATE POLICY "authenticated select transaksi" ON public.transaksi
+    FOR SELECT TO authenticated USING (TRUE);
+
+CREATE POLICY "authenticated insert transaksi" ON public.transaksi
+    FOR INSERT TO authenticated WITH CHECK (TRUE);
+
+CREATE POLICY "authenticated update transaksi" ON public.transaksi
+    FOR UPDATE TO authenticated USING (TRUE) WITH CHECK (TRUE);
 
 CREATE POLICY "authenticated all transaksi_item" ON public.transaksi_item
     FOR ALL TO authenticated USING (TRUE) WITH CHECK (TRUE);
 
--- Hak Akses PostgREST (Grants)
-GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO authenticated;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO authenticated;
+-- Hak Akses PostgREST (Grants) & Security Invoker pada seluruh Views
+REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM anon;
+REVOKE SELECT ON ALL SEQUENCES IN SCHEMA public FROM anon;
 
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
-GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
 ```
@@ -799,7 +805,7 @@ NOTIFY pgrst, 'reload schema';
 
 ## 6. Skema Database Lokal Drift SQLite (`sawit_offline_db.sqlite`)
 
-Database lokal dikelola melalui Drift ORM (`lib/core/database/tables.dart` & `app_database.dart`), dengan `schemaVersion = 2`.
+Database lokal dikelola melalui Drift ORM (`lib/core/database/tables.dart` & `app_database.dart`), dengan `schemaVersion = 3` (100% selaras dengan kolom `master_tenant_schema.sql`).
 
 ### 6.1 Mixin Kolom Sinkronisasi (`SyncColumns`)
 Seluruh tabel lokal mengimplementasikan `SyncColumns`:
@@ -819,21 +825,21 @@ mixin SyncColumns on Table {
 }
 ```
 
-### 6.2 Daftar 9 Tabel Lokal Drift
+### 6.2 Daftar 9 Tabel Lokal Drift (`schemaVersion = 3`)
 1. `LocalPenjual` (`id`, `nama`, `noTelepon`, `alamat`, `catatan`, `isActive`, `createdBy`, `createdAt`, `updatedAt`)
 2. `LocalJenisBuah` (`id`, `kode`, `nama`, `isActive`)
-3. `LocalPabrik` (`id`, `nama`, `lokasi`, `kontak`, `isActive`, `createdAt`, `updatedAt`)
+3. `LocalPabrik` (`id`, `nama`, `alamat`, `kontak`, `isActive`, `createdBy`, `createdAt`, `updatedAt`)
 4. `LocalJenisPengeluaran` (`id`, `nama`, `isActive`)
-5. `LocalTransaksi` (`id`, `kodeTransaksi`, `penjualId`, `tanggalTransaksi`, `status`, `alasanBatal`, `jenisPembayaran`, `catatan`, `createdBy`, `createdAt`, `updatedAt`)
-6. `LocalTransaksiItem` (`id`, `transaksiId`, `jenisBuahId`, `hargaPerKg`, `beratKg`, `beratKotorKg`, `persenPotongan`, `nilaiPotonganKg`, `subtotal`, `createdAt`) — Nilai finansial disimpan sebagai `String` berbasis `Decimal`.
-7. `LocalPengirimanPabrik` (`id`, `noSpb`, `pabrikId`, `tanggalKirim`, `noKendaraan`, `namaSupir`, `status`, `beratKirimKg`, `beratTimbangPabrikKg`, `toleransiSusutPersen`, `hargaPerKg`, `potonganSortasiPersen`, `potonganSortasiKg`, `potonganLainnyaNominal`, `catatanPotonganLainnya`, `totalNilaiPenjualan`, `createdBy`, `createdAt`, `updatedAt`)
-8. `LocalPengeluaran` (`id`, `jenisPengeluaranId`, `nominal`, `tanggal`, `keterangan`, `metodePembayaran`, `status`, `alasanBatal`, `createdBy`, `createdAt`, `updatedAt`)
-9. `LocalTopupSaldo` (`id`, `nominal`, `tanggal`, `keterangan`, `status`, `alasanBatal`, `createdBy`, `createdAt`, `updatedAt`)
+5. `LocalTransaksi` (`id`, `kodeTransaksi`, `penjualId`, `tanggalTransaksi`, `status`, `jenisPembayaran`, `catatan`, `alasanPembatalan`, `createdBy`, `createdAt`, `updatedAt`)
+6. `LocalTransaksiItem` (`id`, `transaksiId`, `jenisBuahId`, `hargaPerKg`, `beratKotorKg`, `persentasePotongan`, `beratBersihKg`, `nilaiPotonganRp`, `subtotal`, `createdAt`) — Nilai finansial disimpan sebagai `String` berbasis `Decimal`.
+7. `LocalPengirimanPabrik` (`id`, `kodePengiriman`, `pabrikId`, `platNomor`, `namaSopir`, `tanggalKirim`, `beratDikirimKg`, `beratSampaiKg`, `beratDitolakKg`, `persentasePotonganPabrik`, `hargaJualPerKg`, `potonganLainnyaRp`, `potonganSortasiPerKg`, `beratDiterimaKg`, `beratBersihKg`, `susutBuahKg`, `nilaiPotonganRp`, `nilaiPotonganSortasiRp`, `totalNilaiJual`, `status`, `catatan`, `createdBy`, `createdAt`, `updatedAt`)
+8. `LocalPengeluaran` (`id`, `tanggalPengeluaran`, `jenisPengeluaranId`, `keterangan`, `nominal`, `metodePembayaran`, `createdBy`, `createdAt`, `updatedAt`)
+9. `LocalTopupSaldo` (`id`, `tanggal`, `nominal`, `keterangan`, `createdBy`, `createdAt`)
 
-### 6.3 Strategi Migrasi Drift (`schemaVersion = 2`)
+### 6.3 Strategi Migrasi Drift (`schemaVersion = 3`)
 ```dart
 @override
-int get schemaVersion => 2;
+int get schemaVersion => 3;
 
 @override
 MigrationStrategy get migration => MigrationStrategy(
@@ -841,9 +847,11 @@ MigrationStrategy get migration => MigrationStrategy(
     await m.createAll();
   },
   onUpgrade: (m, from, to) async {
-    if (from < 2) {
-      // Migrasi v1 -> v2: Penambahan kolom metodePembayaran pada tabel pengeluaran
-      await m.addColumn(localPengeluaran, localPengeluaran.metodePembayaran);
+    if (from < 3) {
+      for (final table in allTables) {
+        await m.deleteTable(table.actualTableName);
+      }
+      await m.createAll();
     }
   },
 );

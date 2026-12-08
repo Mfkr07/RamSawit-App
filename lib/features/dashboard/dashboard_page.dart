@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/sync/sync_status_bar.dart';
 import '../auth/auth_controller.dart';
 import '../transaksi/transaksi_form_page.dart';
 import 'dashboard_controller.dart';
@@ -65,13 +64,6 @@ class DashboardPage extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.surface1,
-      appBar: const PreferredSize(
-        preferredSize: Size.fromHeight(36),
-        child: SafeArea(
-          bottom: false,
-          child: SyncStatusBar(),
-        ),
-      ),
       body: RefreshIndicator(
         onRefresh: () async {
           refreshDashboard(ref);

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/auth/auth_controller.dart';
@@ -16,6 +17,8 @@ import '../../features/laporan_pendapatan/laporan_pendapatan_page.dart';
 import '../../features/ai_analytics/ai_analytics_page.dart';
 import '../../models/penjual.dart';
 import '../services/app_update_service.dart';
+import '../sync/sync_engine.dart';
+import '../sync/sync_status_bar.dart';
 import '../theme/app_theme.dart';
 import 'app_list_tile.dart';
 
@@ -29,8 +32,41 @@ class MainLayoutPage extends ConsumerStatefulWidget {
 }
 
 class _MainLayoutPageState extends ConsumerState<MainLayoutPage> {
+  static bool _hasCheckedUpdateThisSession = false;
   int _selectedIndex = 0;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  @override
+  void initState() {
+    super.initState();
+    final isTestBinding =
+        WidgetsBinding.instance.runtimeType.toString().contains('Test');
+    if (!isTestBinding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref
+            .read(syncEngineProvider.notifier)
+            .startPeriodicSync(interval: const Duration(seconds: 30));
+        ref.read(syncEngineProvider.notifier).syncNow();
+        _runSilentStartupUpdateCheck();
+      });
+    }
+  }
+
+  Future<void> _runSilentStartupUpdateCheck() async {
+    if (_hasCheckedUpdateThisSession) return;
+    _hasCheckedUpdateThisSession = true;
+    final updateService = ref.read(appUpdateServiceProvider);
+    final info = await updateService.checkForUpdate();
+    if (!mounted) return;
+    if (info != null && info.hasUpdate) {
+      AppUpdateService.showUpdateAvailableDialog(
+        context,
+        info,
+        portalBaseUrl: updateService.getPortalUrl(),
+      );
+    }
+  }
 
   Future<void> _handleSignOut() async {
     final confirmed = await showDialog<bool>(
@@ -91,7 +127,11 @@ class _MainLayoutPageState extends ConsumerState<MainLayoutPage> {
         ),
       );
     } else if (info.hasUpdate) {
-      AppUpdateService.showUpdateAvailableDialog(context, info);
+      AppUpdateService.showUpdateAvailableDialog(
+        context,
+        info,
+        portalBaseUrl: updateService.getPortalUrl(),
+      );
     } else {
       messenger.showSnackBar(
         SnackBar(
@@ -321,7 +361,13 @@ class _MainLayoutPageState extends ConsumerState<MainLayoutPage> {
           ),
         ),
       ),
-      body: pages[_selectedIndex],
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SyncStatusBar(),
+          Expanded(child: pages[_selectedIndex]),
+        ],
+      ),
         bottomNavigationBar: BottomNavigationBar(
           currentIndex: _getMobileBottomNavIndex(_selectedIndex),
           onTap: (index) {
@@ -571,14 +617,16 @@ class _MainLayoutPageState extends ConsumerState<MainLayoutPage> {
                         isSelected: _selectedIndex == 12,
                         onTap: () => setState(() => _selectedIndex = 12),
                       ),
-                      const SizedBox(height: 12),
-                      _buildSectionTitle('PENGUJIAN & DEMO'),
-                      _SidebarItem(
-                        icon: Icons.person_search_outlined,
-                        label: 'Uji Picker Penjual',
-                        isSelected: _selectedIndex == 7,
-                        onTap: () => setState(() => _selectedIndex = 7),
-                      ),
+                      if (kDebugMode) ...[
+                        const SizedBox(height: 12),
+                        _buildSectionTitle('PENGUJIAN & DEMO'),
+                        _SidebarItem(
+                          icon: Icons.person_search_outlined,
+                          label: 'Uji Picker Penjual',
+                          isSelected: _selectedIndex == 7,
+                          onTap: () => setState(() => _selectedIndex = 7),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -629,11 +677,17 @@ class _MainLayoutPageState extends ConsumerState<MainLayoutPage> {
             ),
           ),
 
-          // Konten Utama
+          // Konten Utama + Global SyncStatusBar
           Expanded(
             child: Container(
               color: AppColors.surface1,
-              child: pages[_selectedIndex],
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SyncStatusBar(),
+                  Expanded(child: pages[_selectedIndex]),
+                ],
+              ),
             ),
           ),
         ],

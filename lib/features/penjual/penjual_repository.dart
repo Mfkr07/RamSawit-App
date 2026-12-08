@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -7,12 +8,11 @@ import '../../core/utils/app_exception_helper.dart';
 import '../../models/penjual.dart';
 
 /// Repository untuk mengelola data master penjual (tabel `public.penjual`).
-/// Mendukung Supabase PostgREST dengan fallback demo data lokal.
+/// Mendukung offline-first Drift v3 (`LocalPenjual`) + sinkronisasi Supabase PostgREST.
 class PenjualRepository {
   final SupabaseClient? _client;
   final AppDatabase? _db;
 
-  // In-memory data penjual untuk demo lokal jika remote Supabase belum terhubung (bersih tanpa dummy)
   static final List<Penjual> _demoList = [];
 
   static void seedDemoDataForTesting() {
@@ -59,49 +59,103 @@ class PenjualRepository {
 
   bool get isDemoMode => !SupabaseConfig.isConfigured || _client == null;
 
-  /// Mengambil daftar penjual dengan pencarian nama dan filter status aktif
+  static final Random _rng = Random();
+
+  static String _generateUuidV4() {
+    final bytes = List<int>.generate(16, (_) => _rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+    final h = bytes.map(hex).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+        '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}';
+  }
+
+  Penjual _fromLocalRow(LocalPenjualData row) {
+    return Penjual(
+      id: row.id,
+      nama: row.nama,
+      noTelepon: row.noTelepon,
+      alamat: row.alamat,
+      catatan: row.catatan,
+      isActive: row.isActive,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    );
+  }
+
+  LocalPenjualCompanion _toLocalCompanion(
+    Penjual penjual, {
+    required bool isSynced,
+  }) {
+    return LocalPenjualCompanion(
+      id: Value(penjual.id),
+      nama: Value(penjual.nama),
+      noTelepon: Value(penjual.noTelepon),
+      alamat: Value(penjual.alamat),
+      catatan: Value(penjual.catatan),
+      isActive: Value(penjual.isActive),
+      createdBy: Value(penjual.createdBy),
+      createdAt: Value(penjual.createdAt),
+      updatedAt: Value(penjual.updatedAt),
+      isSynced: Value(isSynced),
+      localUpdatedAt: Value(DateTime.now()),
+    );
+  }
+
+  List<Penjual> _applyLocalFilters(
+    List<Penjual> source, {
+    String? searchQuery,
+    bool includeInactive = false,
+  }) {
+    var list = List<Penjual>.from(source);
+
+    if (!includeInactive) {
+      list = list.where((p) => p.isActive).toList();
+    }
+
+    if (searchQuery != null && searchQuery.trim().isNotEmpty) {
+      final query = searchQuery.trim().toLowerCase();
+      list = list
+          .where((p) =>
+              p.nama.toLowerCase().contains(query) ||
+              (p.noTelepon != null &&
+                  p.noTelepon!.toLowerCase().contains(query)))
+          .toList();
+    }
+
+    list.sort((a, b) => a.nama.toLowerCase().compareTo(b.nama.toLowerCase()));
+    return list;
+  }
+
+  Future<void> _ensureDemoLoadedFromDrift() async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      final localList = await db.getAllLocalPenjual(includeInactive: true);
+      final existingIds = _demoList.map((p) => p.id).toSet();
+      for (final lp in localList) {
+        if (!existingIds.contains(lp.id)) {
+          _demoList.add(_fromLocalRow(lp));
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Mengambil daftar penjual dengan pencarian nama/telepon dan filter status aktif
   Future<List<Penjual>> getPenjualList({
     String? searchQuery,
     bool includeInactive = false,
   }) async {
     if (isDemoMode) {
-      if (_db != null && _demoList.isEmpty) {
-        try {
-          final localList = await _db.select(_db.localPenjual).get();
-          for (final lp in localList) {
-            if (!_demoList.any((p) => p.id == lp.id)) {
-              _demoList.add(Penjual(
-                id: lp.id,
-                nama: lp.nama,
-                noTelepon: lp.noTelepon,
-                alamat: lp.alamat,
-                catatan: lp.catatan,
-                isActive: lp.isActive,
-                createdAt: lp.createdAt,
-                updatedAt: lp.updatedAt,
-              ));
-            }
-          }
-        } catch (_) {}
-      }
+      await _ensureDemoLoadedFromDrift();
       await Future.delayed(const Duration(milliseconds: 150));
-      var list = List<Penjual>.from(_demoList);
-
-      if (!includeInactive) {
-        list = list.where((p) => p.isActive).toList();
-      }
-
-      if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-        final query = searchQuery.trim().toLowerCase();
-        list = list
-            .where((p) =>
-                p.nama.toLowerCase().contains(query) ||
-                (p.noTelepon != null && p.noTelepon!.contains(query)))
-            .toList();
-      }
-
-      list.sort((a, b) => a.nama.toLowerCase().compareTo(b.nama.toLowerCase()));
-      return list;
+      return _applyLocalFilters(
+        _demoList,
+        searchQuery: searchQuery,
+        includeInactive: includeInactive,
+      );
     }
 
     try {
@@ -112,21 +166,49 @@ class PenjualRepository {
       }
 
       if (searchQuery != null && searchQuery.trim().isNotEmpty) {
-        queryBuilder = queryBuilder.ilike('nama', '%${searchQuery.trim()}%');
+        final q = searchQuery.trim();
+        queryBuilder = queryBuilder.or('nama.ilike.%$q%,no_telepon.ilike.%$q%');
       }
 
       final response = await queryBuilder.order('nama', ascending: true);
-      return (response as List<dynamic>)
+      final cloudList = (response as List<dynamic>)
           .map((item) => Penjual.fromJson(item as Map<String, dynamic>))
           .toList();
+
+      final db = _db;
+      if (db != null) {
+        try {
+          for (final p in cloudList) {
+            final existing = await db.getLocalPenjualById(p.id);
+            if (existing == null || existing.isSynced) {
+              await db.upsertLocalPenjual(_toLocalCompanion(p, isSynced: true));
+            }
+          }
+        } catch (_) {}
+      }
+
+      return cloudList;
     } catch (e) {
+      final db = _db;
+      if (db != null && e is! AuthException) {
+        try {
+          final localRows = await db.getAllLocalPenjual(
+            includeInactive: includeInactive,
+          );
+          return _applyLocalFilters(
+            localRows.map(_fromLocalRow).toList(),
+            searchQuery: searchQuery,
+            includeInactive: includeInactive,
+          );
+        } catch (_) {}
+      }
       throw Exception(
         'Gagal memuat data penjual: ${AppExceptionHelper.toUserFriendlyMessage(e)}',
       );
     }
   }
 
-  /// Tambah data penjual baru
+  /// Tambah data penjual baru (Local-first write-through)
   Future<Penjual> createPenjual({
     required String nama,
     String? noTelepon,
@@ -139,62 +221,103 @@ class PenjualRepository {
       throw Exception('Nama penjual tidak boleh kosong.');
     }
 
+    final cleanTelp =
+        noTelepon?.trim().isEmpty == true ? null : noTelepon?.trim();
+    final cleanAlamat =
+        alamat?.trim().isEmpty == true ? null : alamat?.trim();
+    final cleanCatatan =
+        catatan?.trim().isEmpty == true ? null : catatan?.trim();
+    final now = DateTime.now();
+
     if (isDemoMode) {
       await Future.delayed(const Duration(milliseconds: 200));
-      final newId = 'p-demo-${DateTime.now().millisecondsSinceEpoch}';
+      final newId = 'p-demo-${now.millisecondsSinceEpoch}';
       final newPenjual = Penjual(
         id: newId,
         nama: cleanNama,
-        noTelepon: noTelepon?.trim().isEmpty == true ? null : noTelepon?.trim(),
-        alamat: alamat?.trim().isEmpty == true ? null : alamat?.trim(),
-        catatan: catatan?.trim().isEmpty == true ? null : catatan?.trim(),
+        noTelepon: cleanTelp,
+        alamat: cleanAlamat,
+        catatan: cleanCatatan,
         isActive: true,
         createdBy: createdBy ?? 'demo-user-id-12345',
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
+        createdAt: now,
+        updatedAt: now,
       );
       _demoList.insert(0, newPenjual);
 
-      if (_db != null) {
+      final db = _db;
+      if (db != null) {
         try {
-          await _db.into(_db.localPenjual).insert(
-                LocalPenjualCompanion.insert(
-                  id: newId,
-                  nama: cleanNama,
-                  noTelepon: Value(noTelepon),
-                  alamat: Value(alamat),
-                  catatan: Value(catatan),
-                  isActive: const Value(true),
-                  createdBy: Value(createdBy ?? 'demo-user-id-12345'),
-                ),
-              );
+          await db.upsertLocalPenjual(
+            _toLocalCompanion(newPenjual, isSynced: false),
+          );
         } catch (_) {}
       }
 
       return newPenjual;
     }
 
+    final draftId = _generateUuidV4();
+    final localDraft = Penjual(
+      id: draftId,
+      nama: cleanNama,
+      noTelepon: cleanTelp,
+      alamat: cleanAlamat,
+      catatan: cleanCatatan,
+      isActive: true,
+      createdBy: createdBy,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.upsertLocalPenjual(
+          _toLocalCompanion(localDraft, isSynced: false),
+        );
+      } catch (_) {}
+    }
+
     try {
       final insertData = {
+        'id': draftId,
         'nama': cleanNama,
-        'no_telepon': noTelepon?.trim().isEmpty == true ? null : noTelepon?.trim(),
-        'alamat': alamat?.trim().isEmpty == true ? null : alamat?.trim(),
-        'catatan': catatan?.trim().isEmpty == true ? null : catatan?.trim(),
+        'no_telepon': cleanTelp,
+        'alamat': cleanAlamat,
+        'catatan': cleanCatatan,
         'is_active': true,
         'created_by': ?createdBy,
       };
 
       final response =
           await _client!.from('penjual').insert(insertData).select().single();
-      return Penjual.fromJson(response);
+      final saved = Penjual.fromJson(response);
+
+      if (db != null) {
+        try {
+          await db.upsertLocalPenjual(_toLocalCompanion(saved, isSynced: true));
+        } catch (_) {}
+      }
+
+      return saved;
     } catch (e) {
+      if (e is! PostgrestException && db != null) {
+        return localDraft;
+      }
+      if (db != null) {
+        try {
+          await (db.delete(db.localPenjual)..where((t) => t.id.equals(draftId)))
+              .go();
+        } catch (_) {}
+      }
       throw Exception(
         'Gagal menyimpan penjual baru: ${AppExceptionHelper.toUserFriendlyMessage(e)}',
       );
     }
   }
 
-  /// Ubah data penjual
+  /// Ubah data penjual (Local-first write-through)
   Future<Penjual> updatePenjual({
     required String id,
     required String nama,
@@ -207,28 +330,75 @@ class PenjualRepository {
       throw Exception('Nama penjual tidak boleh kosong.');
     }
 
+    final cleanTelp =
+        noTelepon?.trim().isEmpty == true ? null : noTelepon?.trim();
+    final cleanAlamat =
+        alamat?.trim().isEmpty == true ? null : alamat?.trim();
+    final cleanCatatan =
+        catatan?.trim().isEmpty == true ? null : catatan?.trim();
+    final now = DateTime.now();
+
     if (isDemoMode) {
+      await _ensureDemoLoadedFromDrift();
       await Future.delayed(const Duration(milliseconds: 300));
       final index = _demoList.indexWhere((p) => p.id == id);
       if (index == -1) throw Exception('Penjual tidak ditemukan.');
 
-      final updated = _demoList[index].copyWith(
+      final current = _demoList[index];
+      final updated = Penjual(
+        id: current.id,
         nama: cleanNama,
-        noTelepon: noTelepon?.trim().isEmpty == true ? null : noTelepon?.trim(),
-        alamat: alamat?.trim().isEmpty == true ? null : alamat?.trim(),
-        catatan: catatan?.trim().isEmpty == true ? null : catatan?.trim(),
-        updatedAt: DateTime.now(),
+        noTelepon: cleanTelp,
+        alamat: cleanAlamat,
+        catatan: cleanCatatan,
+        isActive: current.isActive,
+        createdBy: current.createdBy,
+        createdAt: current.createdAt,
+        updatedAt: now,
       );
       _demoList[index] = updated;
+
+      final db = _db;
+      if (db != null) {
+        try {
+          await db.upsertLocalPenjual(
+            _toLocalCompanion(updated, isSynced: false),
+          );
+        } catch (_) {}
+      }
+
       return updated;
+    }
+
+    final db = _db;
+    Penjual? localUpdated;
+    if (db != null) {
+      try {
+        final existing = await db.getLocalPenjualById(id);
+        localUpdated = Penjual(
+          id: id,
+          nama: cleanNama,
+          noTelepon: cleanTelp,
+          alamat: cleanAlamat,
+          catatan: cleanCatatan,
+          isActive: existing?.isActive ?? true,
+          createdBy: existing?.createdBy,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        );
+        await db.upsertLocalPenjual(
+          _toLocalCompanion(localUpdated, isSynced: false),
+        );
+      } catch (_) {}
     }
 
     try {
       final updateData = {
         'nama': cleanNama,
-        'no_telepon': noTelepon?.trim().isEmpty == true ? null : noTelepon?.trim(),
-        'alamat': alamat?.trim().isEmpty == true ? null : alamat?.trim(),
-        'catatan': catatan?.trim().isEmpty == true ? null : catatan?.trim(),
+        'no_telepon': cleanTelp,
+        'alamat': cleanAlamat,
+        'catatan': cleanCatatan,
+        'updated_at': now.toIso8601String(),
       };
 
       final response = await _client!
@@ -237,8 +407,19 @@ class PenjualRepository {
           .eq('id', id)
           .select()
           .single();
-      return Penjual.fromJson(response);
+      final saved = Penjual.fromJson(response);
+
+      if (db != null) {
+        try {
+          await db.upsertLocalPenjual(_toLocalCompanion(saved, isSynced: true));
+        } catch (_) {}
+      }
+
+      return saved;
     } catch (e) {
+      if (e is! PostgrestException && localUpdated != null) {
+        return localUpdated;
+      }
       throw Exception(
         'Gagal memperbarui data penjual: ${AppExceptionHelper.toUserFriendlyMessage(e)}',
       );
@@ -248,24 +429,59 @@ class PenjualRepository {
   /// Soft delete: Mengubah status aktif penjual (is_active = true / false)
   Future<void> toggleActiveStatus(String id, bool currentStatus) async {
     final newStatus = !currentStatus;
+    final now = DateTime.now();
 
     if (isDemoMode) {
+      await _ensureDemoLoadedFromDrift();
       await Future.delayed(const Duration(milliseconds: 300));
       final index = _demoList.indexWhere((p) => p.id == id);
       if (index != -1) {
-        _demoList[index] = _demoList[index].copyWith(
+        final updated = _demoList[index].copyWith(
           isActive: newStatus,
-          updatedAt: DateTime.now(),
+          updatedAt: now,
         );
+        _demoList[index] = updated;
+        final db = _db;
+        if (db != null) {
+          try {
+            await db.upsertLocalPenjual(
+              _toLocalCompanion(updated, isSynced: false),
+            );
+          } catch (_) {}
+        }
       }
       return;
+    }
+
+    final db = _db;
+    if (db != null) {
+      try {
+        await (db.update(db.localPenjual)..where((p) => p.id.equals(id))).write(
+          LocalPenjualCompanion(
+            isActive: Value(newStatus),
+            updatedAt: Value(now),
+            localUpdatedAt: Value(now),
+            isSynced: const Value(false),
+          ),
+        );
+      } catch (_) {}
     }
 
     try {
       await _client!.from('penjual').update({
         'is_active': newStatus,
+        'updated_at': now.toIso8601String(),
       }).eq('id', id);
+
+      if (db != null) {
+        try {
+          await db.markPenjualSynced(id);
+        } catch (_) {}
+      }
     } catch (e) {
+      if (e is! PostgrestException && db != null) {
+        return;
+      }
       throw Exception(
         'Gagal mengubah status penjual: ${AppExceptionHelper.toUserFriendlyMessage(e)}',
       );

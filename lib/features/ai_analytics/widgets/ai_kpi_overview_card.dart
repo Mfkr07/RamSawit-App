@@ -19,15 +19,25 @@ class AiKpiOverviewCards extends StatelessWidget {
         final isDesktop = constraints.maxWidth >= 900;
         final isTablet = constraints.maxWidth >= 600 && constraints.maxWidth < 900;
 
+        final confidencePct = (overview.confidenceScore * 100).round();
+        final healthLabel = overview.marginHealthScore >= 85
+            ? 'Kondisi operasional prima'
+            : (overview.marginHealthScore >= 70
+                ? 'Kondisi margin stabil'
+                : 'Perlu evaluasi selisih harga');
         final cardHealth = _buildKpiCard(
           context: context,
           icon: Icons.health_and_safety_outlined,
-          iconColor: AppColors.success,
+          iconColor: overview.marginHealthScore >= 70
+              ? AppColors.success
+              : AppColors.warning,
           title: 'SKOR KESEHATAN MARGIN',
           value: '${overview.marginHealthScore}/100',
-          subtitle: 'Kondisi operasional prima (92% confidence)',
-          badgeText: 'OPTIMAL',
-          badgeColor: AppColors.success,
+          subtitle: '$healthLabel ($confidencePct% keyakinan data)',
+          badgeText: overview.marginHealthScore >= 85 ? 'OPTIMAL' : 'MONITOR',
+          badgeColor: overview.marginHealthScore >= 70
+              ? AppColors.success
+              : AppColors.warning,
           progressValue: overview.marginHealthScore / 100.0,
         );
 
@@ -62,7 +72,8 @@ class AiKpiOverviewCards extends StatelessWidget {
           iconColor: AppColors.primary,
           title: 'ESTIMASI LABA MINGGU INI',
           value: CurrencyFormatter.format(overview.projectedWeeklyProfit),
-          subtitle: 'Berdasarkan rata-rata throughput 22 ton/hari',
+          subtitle:
+              'Dari ${overview.totalAnalysedTransactions} nota beli & ${overview.totalAnalysedShipments} DO pabrik',
           badgeText: 'PROYEKSI',
           badgeColor: AppColors.info,
         );

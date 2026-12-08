@@ -1,18 +1,21 @@
 -- ==============================================================================
 -- MASTER TENANT SCHEMA - RAMSAWIT (APLIKASI TRANSAKSI JUAL BELI TBS SAWIT)
 -- Target Database: PostgreSQL 15+ / Supabase
--- Versi Skema: v2.5.4 (Konsolidasi Penuh Seluruh Modul & Fitur)
--- 
+-- Versi Skema: v2.6.0 (Konsolidasi Penuh Seluruh Modul, Offline Sync & Security Hardening)
+--
 -- PANDUAN PENGGUNAAN UNTUK ORGANISASI BARU:
--- 1. Buat project baru di https://supabase.com.
+-- 1. Buat project baru di https://supabase.com (pilih region Singapore).
 -- 2. Buka menu "SQL Editor" di sidebar Supabase.
 -- 3. Copy-paste seluruh isi file ini ke dalam SQL Editor, lalu klik tombol "Run".
 -- 4. Buka menu Project Settings -> API:
 --    - Salin "Project URL" (https://xxxx.supabase.co)
 --    - Salin "anon public" API Key (eyJh...)
 -- 5. Buka aplikasi RamSawit (Windows / Android), klik tombol "Setup Organisasi & Database",
---    masukkan URL dan Anon Key tersebut, lalu simpan.
--- 6. Aplikasi langsung terhubung dan siap digunakan secara penuh!
+--    masukkan Nama Organisasi, URL, dan Anon Key tersebut, klik "Uji Koneksi", lalu "Simpan".
+-- 6. Daftar akun pertama melalui tab "Daftar" di aplikasi, lalu jadikan akun tersebut Admin
+--    dengan menjalankan query berikut di SQL Editor Supabase:
+--    UPDATE public.profiles SET role = 'admin'
+--    WHERE id = (SELECT id FROM auth.users WHERE email = 'email-anda@contoh.com');
 -- ==============================================================================
 
 BEGIN;
@@ -33,15 +36,16 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Function & Trigger: Otomatis membuat profile saat user mendaftar via Supabase Auth
+-- Function & Trigger: Otomatis membuat profile dengan role default ketat 'kasir'
+-- saat user baru mendaftar via Supabase Auth (promosi ke 'admin' hanya via SQL Editor).
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS TRIGGER AS $$
 BEGIN
     INSERT INTO public.profiles (id, nama, role)
     VALUES (
         NEW.id,
-        COALESCE(NEW.raw_user_meta_data->>'nama', NEW.email),
-        COALESCE(NEW.raw_user_meta_data->>'role', 'kasir')
+        COALESCE(NULLIF(TRIM(NEW.raw_user_meta_data->>'nama'), ''), NEW.email),
+        'kasir'
     )
     ON CONFLICT (id) DO NOTHING;
     RETURN NEW;
@@ -151,10 +155,13 @@ CREATE TABLE IF NOT EXISTS public.transaksi (
     status TEXT NOT NULL DEFAULT 'selesai' CHECK (status IN ('draft', 'selesai', 'dibatalkan')),
     jenis_pembayaran TEXT NOT NULL DEFAULT 'tunai' CHECK (jenis_pembayaran IN ('tunai', 'non_tunai')),
     catatan TEXT,
+    alasan_pembatalan TEXT,
     created_by UUID REFERENCES public.profiles(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.transaksi ADD COLUMN IF NOT EXISTS alasan_pembatalan TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_transaksi_tanggal ON public.transaksi (tanggal_transaksi DESC);
 CREATE INDEX IF NOT EXISTS idx_transaksi_penjual ON public.transaksi (penjual_id);
@@ -345,10 +352,10 @@ CREATE TABLE IF NOT EXISTS public.topup_saldo (
 CREATE INDEX IF NOT EXISTS idx_topup_saldo_tanggal ON public.topup_saldo (tanggal DESC);
 
 -- ==============================================================================
--- 11. VIEWS AGREGASI, ANALITIK, & LAPORAN
+-- 11. VIEWS AGREGASI, ANALITIK, & LAPORAN (WITH security_invoker = true)
 -- ==============================================================================
 
--- Drop views terdahulu secara berurutan agar clean
+-- Drop views terdahulu secara berurutan agar clean pada instalasi baru
 DROP VIEW IF EXISTS public.v_laba_bersih_harian CASCADE;
 DROP VIEW IF EXISTS public.v_margin_harian CASCADE;
 DROP VIEW IF EXISTS public.v_breakdown_pabrik CASCADE;
@@ -363,7 +370,7 @@ DROP VIEW IF EXISTS public.v_transaksi_harian CASCADE;
 DROP VIEW IF EXISTS public.v_transaksi_ringkasan CASCADE;
 
 -- 1. Ringkasan per transaksi pembelian
-CREATE VIEW public.v_transaksi_ringkasan AS
+CREATE VIEW public.v_transaksi_ringkasan WITH (security_invoker = true) AS
 SELECT
     t.id,
     t.kode_transaksi,
@@ -376,14 +383,21 @@ SELECT
     COALESCE(SUM(ti.nilai_potongan_rp), 0)::NUMERIC(14,2) AS total_potongan_rp,
     COALESCE(SUM(ti.subtotal), 0)::NUMERIC(14,2) AS total_nilai,
     t.created_at,
-    t.jenis_pembayaran
+    t.jenis_pembayaran,
+    t.catatan,
+    t.alasan_pembatalan,
+    t.created_by,
+    t.updated_at
 FROM public.transaksi t
 JOIN public.penjual p ON p.id = t.penjual_id
 LEFT JOIN public.transaksi_item ti ON ti.transaksi_id = t.id
-GROUP BY t.id, t.kode_transaksi, t.tanggal_transaksi, t.status, p.id, p.nama, t.created_at, t.jenis_pembayaran;
+GROUP BY
+    t.id, t.kode_transaksi, t.tanggal_transaksi, t.status,
+    p.id, p.nama, t.created_at, t.jenis_pembayaran,
+    t.catatan, t.alasan_pembatalan, t.created_by, t.updated_at;
 
 -- 2. Tren pembelian harian
-CREATE VIEW public.v_transaksi_harian AS
+CREATE VIEW public.v_transaksi_harian WITH (security_invoker = true) AS
 SELECT
     tanggal_transaksi,
     COUNT(DISTINCT id)::INT AS jumlah_transaksi,
@@ -397,7 +411,7 @@ GROUP BY tanggal_transaksi
 ORDER BY tanggal_transaksi;
 
 -- 3. Breakdown jenis buah harian
-CREATE VIEW public.v_breakdown_jenis_buah AS
+CREATE VIEW public.v_breakdown_jenis_buah WITH (security_invoker = true) AS
 SELECT
     jb.nama AS jenis_buah,
     DATE_TRUNC('day', t.tanggal_transaksi)::DATE AS tanggal,
@@ -411,7 +425,7 @@ WHERE t.status = 'selesai'
 GROUP BY jb.nama, DATE_TRUNC('day', t.tanggal_transaksi)::DATE;
 
 -- 4. Ringkasan pengiriman ke pabrik
-CREATE VIEW public.v_pengiriman_ringkasan AS
+CREATE VIEW public.v_pengiriman_ringkasan WITH (security_invoker = true) AS
 SELECT
     pp.id,
     pp.kode_pengiriman,
@@ -439,7 +453,7 @@ FROM public.pengiriman_pabrik pp
 JOIN public.pabrik pb ON pb.id = pp.pabrik_id;
 
 -- 5. Agregasi penjualan pabrik harian
-CREATE VIEW public.v_pengiriman_harian AS
+CREATE VIEW public.v_pengiriman_harian WITH (security_invoker = true) AS
 SELECT
     tanggal_kirim,
     COUNT(DISTINCT id)::INT AS jumlah_pengiriman,
@@ -455,7 +469,7 @@ GROUP BY tanggal_kirim
 ORDER BY tanggal_kirim;
 
 -- 6. Breakdown penjualan per pabrik
-CREATE VIEW public.v_breakdown_pabrik AS
+CREATE VIEW public.v_breakdown_pabrik WITH (security_invoker = true) AS
 SELECT
     pb.nama AS nama_pabrik,
     DATE_TRUNC('day', pp.tanggal_kirim)::DATE AS tanggal,
@@ -469,7 +483,7 @@ WHERE pp.status = 'selesai'
 GROUP BY pb.nama, DATE_TRUNC('day', pp.tanggal_kirim)::DATE;
 
 -- 7. Margin kotor harian (Penjualan Pabrik - Pembelian Petani)
-CREATE VIEW public.v_margin_harian AS
+CREATE VIEW public.v_margin_harian WITH (security_invoker = true) AS
 SELECT
     COALESCE(t.tanggal_transaksi, p.tanggal_kirim) AS tanggal,
     COALESCE(t.total_nilai, 0)::NUMERIC(14,2) AS total_pembelian,
@@ -480,7 +494,7 @@ FULL OUTER JOIN public.v_pengiriman_harian p ON p.tanggal_kirim = t.tanggal_tran
 ORDER BY tanggal;
 
 -- 8. Pengeluaran operasional harian
-CREATE VIEW public.v_pengeluaran_harian AS
+CREATE VIEW public.v_pengeluaran_harian WITH (security_invoker = true) AS
 SELECT
     tanggal_pengeluaran AS tanggal,
     COALESCE(SUM(nominal), 0)::NUMERIC(14,2) AS total_pengeluaran,
@@ -489,7 +503,7 @@ FROM public.pengeluaran
 GROUP BY tanggal_pengeluaran;
 
 -- 9. Breakdown pengeluaran per kategori
-CREATE VIEW public.v_breakdown_jenis_pengeluaran AS
+CREATE VIEW public.v_breakdown_jenis_pengeluaran WITH (security_invoker = true) AS
 SELECT
     jp.nama AS jenis_pengeluaran,
     p.tanggal_pengeluaran AS tanggal,
@@ -499,7 +513,7 @@ JOIN public.jenis_pengeluaran jp ON jp.id = p.jenis_pengeluaran_id
 GROUP BY jp.nama, p.tanggal_pengeluaran;
 
 -- 10. Laba bersih harian (Margin Kotor - Total Pengeluaran)
-CREATE VIEW public.v_laba_bersih_harian AS
+CREATE VIEW public.v_laba_bersih_harian WITH (security_invoker = true) AS
 SELECT
     COALESCE(m.tanggal, p.tanggal) AS tanggal,
     COALESCE(m.total_pembelian, 0)::NUMERIC(14,2) AS total_pembelian,
@@ -511,7 +525,7 @@ FROM public.v_margin_harian m
 FULL OUTER JOIN public.v_pengeluaran_harian p ON m.tanggal = p.tanggal;
 
 -- 11. Ringkasan saldo dana modal kas ramp (Pemakaian HANYA dari transaksi Tunai)
-CREATE VIEW public.v_saldo_ringkasan AS
+CREATE VIEW public.v_saldo_ringkasan WITH (security_invoker = true) AS
 SELECT
     (SELECT COALESCE(SUM(nominal), 0)::NUMERIC(14,2) FROM public.topup_saldo) AS total_topup,
     (SELECT COALESCE(SUM(total_nilai), 0)::NUMERIC(14,2)
@@ -523,7 +537,7 @@ SELECT
            WHERE status = 'selesai' AND jenis_pembayaran = 'tunai') AS sisa_saldo;
 
 -- 12. Rekap harian transaksi non-tunai (Transfer)
-CREATE VIEW public.v_transaksi_non_tunai_harian AS
+CREATE VIEW public.v_transaksi_non_tunai_harian WITH (security_invoker = true) AS
 SELECT
     tanggal_transaksi AS tanggal,
     COUNT(DISTINCT id)::INT AS jumlah_transaksi,
@@ -547,18 +561,22 @@ ALTER TABLE public.topup_saldo ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transaksi ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.transaksi_item ENABLE ROW LEVEL SECURITY;
 
--- Helper check admin: profile role = admin, user_metadata->role = admin, atau email mengandung admin
 -- Profiles
 DROP POLICY IF EXISTS "authenticated read profiles" ON public.profiles;
 CREATE POLICY "authenticated read profiles" ON public.profiles
     FOR SELECT TO authenticated USING (TRUE);
+
+DROP POLICY IF EXISTS "authenticated insert own profile" ON public.profiles;
+CREATE POLICY "authenticated insert own profile" ON public.profiles
+    FOR INSERT TO authenticated
+    WITH CHECK (id = auth.uid() AND role = 'kasir');
 
 -- Penjual
 DROP POLICY IF EXISTS "authenticated all penjual" ON public.penjual;
 CREATE POLICY "authenticated all penjual" ON public.penjual
     FOR ALL TO authenticated USING (TRUE) WITH CHECK (TRUE);
 
--- Jenis Buah
+-- Jenis Buah (Baca: semua user login; Kelola: khusus Admin)
 DROP POLICY IF EXISTS "authenticated read jenis_buah" ON public.jenis_buah;
 CREATE POLICY "authenticated read jenis_buah" ON public.jenis_buah
     FOR SELECT TO authenticated USING (TRUE);
@@ -567,8 +585,12 @@ DROP POLICY IF EXISTS "admin manage jenis_buah" ON public.jenis_buah;
 CREATE POLICY "admin manage jenis_buah" ON public.jenis_buah
     FOR INSERT TO authenticated WITH CHECK (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
+    );
+
+DROP POLICY IF EXISTS "admin update jenis_buah" ON public.jenis_buah;
+CREATE POLICY "admin update jenis_buah" ON public.jenis_buah
+    FOR UPDATE TO authenticated USING (
+        EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
     );
 
 -- Pabrik
@@ -589,7 +611,7 @@ DROP POLICY IF EXISTS "authenticated all pengiriman_pabrik" ON public.pengiriman
 CREATE POLICY "authenticated all pengiriman_pabrik" ON public.pengiriman_pabrik
     FOR ALL TO authenticated USING (TRUE) WITH CHECK (TRUE);
 
--- Jenis Pengeluaran
+-- Jenis Pengeluaran (Baca: semua user login; Kelola: khusus Admin)
 DROP POLICY IF EXISTS "authenticated read jenis_pengeluaran" ON public.jenis_pengeluaran;
 CREATE POLICY "authenticated read jenis_pengeluaran" ON public.jenis_pengeluaran
     FOR SELECT TO authenticated USING (TRUE);
@@ -598,16 +620,12 @@ DROP POLICY IF EXISTS "admin manage jenis_pengeluaran" ON public.jenis_pengeluar
 CREATE POLICY "admin manage jenis_pengeluaran" ON public.jenis_pengeluaran
     FOR INSERT TO authenticated WITH CHECK (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
 DROP POLICY IF EXISTS "admin update jenis_pengeluaran" ON public.jenis_pengeluaran;
 CREATE POLICY "admin update jenis_pengeluaran" ON public.jenis_pengeluaran
     FOR UPDATE TO authenticated USING (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
 -- Pengeluaran
@@ -620,38 +638,40 @@ DROP POLICY IF EXISTS "admin read topup_saldo" ON public.topup_saldo;
 CREATE POLICY "admin read topup_saldo" ON public.topup_saldo
     FOR SELECT TO authenticated USING (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
 DROP POLICY IF EXISTS "admin insert topup_saldo" ON public.topup_saldo;
 CREATE POLICY "admin insert topup_saldo" ON public.topup_saldo
     FOR INSERT TO authenticated WITH CHECK (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
 DROP POLICY IF EXISTS "admin update topup_saldo" ON public.topup_saldo;
 CREATE POLICY "admin update topup_saldo" ON public.topup_saldo
     FOR UPDATE TO authenticated USING (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
 DROP POLICY IF EXISTS "admin delete topup_saldo" ON public.topup_saldo;
 CREATE POLICY "admin delete topup_saldo" ON public.topup_saldo
     FOR DELETE TO authenticated USING (
         EXISTS (SELECT 1 FROM public.profiles WHERE id = auth.uid() AND role = 'admin')
-        OR (auth.jwt() -> 'user_metadata' ->> 'role') = 'admin'
-        OR (auth.jwt() ->> 'email') ILIKE '%admin%'
     );
 
--- Transaksi & Transaksi Item
+-- Transaksi & Transaksi Item (Tanpa hard-DELETE pada transaksi; Admin & Kasir boleh void/UPDATE)
 DROP POLICY IF EXISTS "authenticated all transaksi" ON public.transaksi;
-CREATE POLICY "authenticated all transaksi" ON public.transaksi
-    FOR ALL TO authenticated USING (TRUE) WITH CHECK (TRUE);
+DROP POLICY IF EXISTS "authenticated select transaksi" ON public.transaksi;
+DROP POLICY IF EXISTS "authenticated insert transaksi" ON public.transaksi;
+DROP POLICY IF EXISTS "authenticated update transaksi" ON public.transaksi;
+
+CREATE POLICY "authenticated select transaksi" ON public.transaksi
+    FOR SELECT TO authenticated USING (TRUE);
+
+CREATE POLICY "authenticated insert transaksi" ON public.transaksi
+    FOR INSERT TO authenticated WITH CHECK (TRUE);
+
+CREATE POLICY "authenticated update transaksi" ON public.transaksi
+    FOR UPDATE TO authenticated USING (TRUE) WITH CHECK (TRUE);
 
 DROP POLICY IF EXISTS "authenticated all transaksi_item" ON public.transaksi_item;
 CREATE POLICY "authenticated all transaksi_item" ON public.transaksi_item
@@ -660,12 +680,12 @@ CREATE POLICY "authenticated all transaksi_item" ON public.transaksi_item
 -- ==============================================================================
 -- 13. HAK AKSES API POSTGREST (GRANTS)
 -- ==============================================================================
-GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO authenticated;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO authenticated;
+REVOKE SELECT ON ALL TABLES IN SCHEMA public FROM anon;
+REVOKE SELECT ON ALL SEQUENCES IN SCHEMA public FROM anon;
 
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
-GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+GRANT EXECUTE ON ALL ROUTINES IN SCHEMA public TO authenticated;
 
 -- Refresh cache schema PostgREST Supabase
 NOTIFY pgrst, 'reload schema';

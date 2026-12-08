@@ -123,6 +123,7 @@ class PengirimanPabrik {
       totalNilaiJual: _parseDecimalNullable(json['total_nilai_jual']),
       status: json['status'] as String? ?? 'berangkat',
       catatan: json['catatan'] as String?,
+      createdBy: json['created_by'] as String?,
       createdAt: json['created_at'] != null
           ? (DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now())
           : DateTime.now(),
@@ -173,13 +174,14 @@ class PengirimanPabrik {
   }
 
   /// Map input untuk insert ke tabel `public.pengiriman_pabrik` (Fase 1).
+  /// Seluruh nilai Decimal dikirim sebagai String presisi penuh tanpa kolom generated.
   Map<String, dynamic> toInsertMap() {
     return {
       'pabrik_id': pabrikId,
       'plat_nomor': platNomor,
       'nama_sopir': namaSopir,
       'tanggal_kirim': tanggalKirim.toIso8601String().split('T').first,
-      'berat_dikirim_kg': beratDikirimKg.toDouble(),
+      'berat_dikirim_kg': beratDikirimKg.toString(),
       'status': status,
       if (catatan != null) 'catatan': catatan,
       if (createdBy != null) 'created_by': createdBy,
@@ -187,14 +189,18 @@ class PengirimanPabrik {
   }
 
   /// Map payload untuk update status selesai (Fase 2).
+  /// Seluruh nilai Decimal dikirim sebagai String presisi penuh tanpa kolom generated.
   Map<String, dynamic> toSelesaikanMap() {
     return {
-      'berat_sampai_kg': beratSampaiKg?.toDouble(),
-      'berat_ditolak_kg': beratDitolakKg?.toDouble() ?? 0.0,
-      'persentase_potongan_pabrik': persentasePotonganPabrik?.toDouble() ?? 0.0,
-      'harga_jual_per_kg': hargaJualPerKg?.toDouble(),
-      if (potonganLainnyaRp != null) 'potongan_lainnya_rp': potonganLainnyaRp!.toDouble(),
-      if (potonganSortasiPerKg != null) 'potongan_sortasi_per_kg': potonganSortasiPerKg!.toDouble(),
+      'berat_sampai_kg': beratSampaiKg?.toString(),
+      'berat_ditolak_kg': (beratDitolakKg ?? Decimal.zero).toString(),
+      'persentase_potongan_pabrik':
+          (persentasePotonganPabrik ?? Decimal.zero).toString(),
+      'harga_jual_per_kg': hargaJualPerKg?.toString(),
+      if (potonganLainnyaRp != null)
+        'potongan_lainnya_rp': potonganLainnyaRp!.toString(),
+      if (potonganSortasiPerKg != null)
+        'potongan_sortasi_per_kg': potonganSortasiPerKg!.toString(),
       'status': 'selesai',
       if (catatan != null) 'catatan': catatan,
     };

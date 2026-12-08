@@ -1,19 +1,21 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/services/ai_endpoint_config_service.dart';
 
 /// Dialog untuk mengatur Endpoint AI kustom (9router / Ollama / OpenAI-compatible / Local LLM)
-class AiEndpointSettingsDialog extends StatefulWidget {
+class AiEndpointSettingsDialog extends ConsumerStatefulWidget {
   const AiEndpointSettingsDialog({super.key});
 
   @override
-  State<AiEndpointSettingsDialog> createState() =>
+  ConsumerState<AiEndpointSettingsDialog> createState() =>
       _AiEndpointSettingsDialogState();
 }
 
-class _AiEndpointSettingsDialogState extends State<AiEndpointSettingsDialog> {
+class _AiEndpointSettingsDialogState
+    extends ConsumerState<AiEndpointSettingsDialog> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _urlController;
   late TextEditingController _keyController;
@@ -59,6 +61,7 @@ class _AiEndpointSettingsDialogState extends State<AiEndpointSettingsDialog> {
     );
 
     await AiEndpointConfigService.saveConfig(newConfig);
+    ref.invalidate(aiEndpointConfigProvider);
 
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -93,13 +96,11 @@ class _AiEndpointSettingsDialogState extends State<AiEndpointSettingsDialog> {
         _keyController.text = '';
       }
     } else if (name == '9router-lan') {
-      _urlController.text = 'http://10.9.124.164:20128/v1';
+      _urlController.text = 'http://192.168.1.x:20128/v1';
       _modelController.text = 'ag/gemini-3.8-flash-medium';
-      _keyController.text = AiEndpointConfig.default9RouterKey;
     } else if (name == 'tunnel') {
       _urlController.text = 'https://nama-tunnel.trycloudflare.com/v1';
       _modelController.text = 'ag/gemini-3.8-flash-medium';
-      _keyController.text = AiEndpointConfig.default9RouterKey;
     } else if (name == 'ollama') {
       _urlController.text = 'http://localhost:11434/v1';
       _modelController.text = 'llama3.2';
@@ -109,7 +110,6 @@ class _AiEndpointSettingsDialogState extends State<AiEndpointSettingsDialog> {
     } else if (name == '9router') {
       _urlController.text = 'http://localhost:20128/v1';
       _modelController.text = 'ag/gemini-3.8-flash-medium';
-      _keyController.text = AiEndpointConfig.default9RouterKey;
     }
     _testResultText = null;
     _testResultSuccess = null;
@@ -313,6 +313,11 @@ class _AiEndpointSettingsDialogState extends State<AiEndpointSettingsDialog> {
                             label: const Text('OpenRouter', style: TextStyle(fontSize: 11)),
                             onPressed: () => _applyPreset('openrouter'),
                           ),
+                          ActionChip(
+                            avatar: const Icon(Icons.terminal, size: 14, color: AppColors.ink),
+                            label: const Text('Ollama (Lokal)', style: TextStyle(fontSize: 11)),
+                            onPressed: () => _applyPreset('ollama'),
+                          ),
                         ],
                       ),
                       if (_urlController.text.contains(':20128') && !_urlController.text.contains('localhost')) ...[
@@ -330,7 +335,7 @@ class _AiEndpointSettingsDialogState extends State<AiEndpointSettingsDialog> {
                               SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  'Akses 9router dari HP Android: Pastikan HP dan Laptop terhubung ke satu Wi-Fi yang sama. Ganti IP (misal 10.9.124.164) dengan IP Wi-Fi laptop Anda.',
+                                  'Akses 9router dari HP Android: Pastikan HP dan PC berada di Wi-Fi yang sama. Cek IP PC lewat perintah "ipconfig" lalu ganti "192.168.1.x" dengan IPv4 PC Anda.',
                                   style: TextStyle(fontSize: 11, color: Color(0xFF0F62FE), fontWeight: FontWeight.w500),
                                 ),
                               ),

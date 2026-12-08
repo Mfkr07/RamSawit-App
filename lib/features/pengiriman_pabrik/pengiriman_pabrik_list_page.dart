@@ -427,46 +427,63 @@ class _PengirimanPabrikListPageState
 
   Future<void> _handleCancel(PengirimanPabrik item) async {
     final controller = TextEditingController();
+    String? errorText;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.canvas,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.all(Radius.circular(2.0)),
-        ),
-        title: const Text(
-          'Batalkan Pengiriman Ini?',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Pengiriman ${item.kodePengiriman} ke ${item.pabrik?.nama ?? "pabrik"} akan ditandai sebagai DIBATALKAN.',
-              style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Alasan Pembatalan',
-                hintText: 'Contoh: Salah input armada / retur dari PKS',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppColors.canvas,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(2.0)),
+          ),
+          title: const Text(
+            'Batalkan Pengiriman Ini?',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pengiriman ${item.kodePengiriman} ke ${item.pabrik?.nama ?? "pabrik"} akan ditandai sebagai DIBATALKAN.',
+                style: const TextStyle(fontSize: 13, color: AppColors.inkMuted),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                onChanged: (_) {
+                  if (errorText != null) {
+                    setDialogState(() => errorText = null);
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: 'Alasan Pembatalan',
+                  hintText: 'Contoh: Salah input armada / retur dari PKS',
+                  errorText: errorText,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Kembali'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+              onPressed: () {
+                if (controller.text.trim().isEmpty) {
+                  setDialogState(
+                    () => errorText = 'Alasan pembatalan wajib diisi',
+                  );
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Batalkan Pengiriman'),
             ),
           ],
         ),
-        actions: [
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Kembali'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Batalkan Pengiriman'),
-          ),
-        ],
       ),
     );
 

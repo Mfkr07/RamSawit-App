@@ -29,6 +29,18 @@ class LaporanPengeluaranExcelGenerator {
     return 'Laporan-Pengeluaran-$rangePart.$extension';
   }
 
+  static CellValue _toNumericCell(Decimal val) {
+    final d = double.tryParse(val.toString()) ?? 0.0;
+    if (d == d.roundToDouble() && d.abs() <= 9007199254740991) {
+      return IntCellValue(d.toInt());
+    }
+    return DoubleCellValue(d);
+  }
+
+  static String _formatMetode(String metode) {
+    return metode == 'non_tunai' ? 'Non-Tunai (Transfer)' : 'Tunai';
+  }
+
   static Uint8List generate({
     required List<Pengeluaran> items,
     DateTime? startDate,
@@ -59,12 +71,15 @@ class LaporanPengeluaranExcelGenerator {
       fontColorHex: ExcelColor.fromHexString('#161616'),
     );
 
-    final dateFormat = DateFormat('dd/MM/yyyy');
-    final currencyFormat = NumberFormat.currency(
-      locale: 'id_ID',
-      symbol: 'Rp ',
-      decimalDigits: 0,
+    final totalNumStyle = CellStyle(
+      bold: true,
+      backgroundColorHex: ExcelColor.fromHexString('#E0E0E0'),
+      fontColorHex: ExcelColor.fromHexString('#161616'),
+      horizontalAlign: HorizontalAlign.Right,
+      numberFormat: NumFormat.standard_3,
     );
+
+    final dateFormat = DateFormat('dd/MM/yyyy');
 
     // 1. Judul & Metadata Periode
     sheet.cell(CellIndex.indexByString('A1'))
@@ -93,6 +108,7 @@ class LaporanPengeluaranExcelGenerator {
       'No',
       'Tanggal',
       'Jenis Pengeluaran',
+      'Metode Pembayaran',
       'Keterangan',
       'Nominal (Rp)',
     ];
@@ -126,12 +142,20 @@ class LaporanPengeluaranExcelGenerator {
         ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Left);
 
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: rowIndex))
-        ..value = TextCellValue(item.keterangan?.isNotEmpty == true ? item.keterangan! : '-')
-        ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Left);
+        ..value = TextCellValue(_formatMetode(item.metodePembayaran))
+        ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Center);
 
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: rowIndex))
-        ..value = TextCellValue(currencyFormat.format(double.parse(item.nominal.toString())))
-        ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Right);
+        ..value = TextCellValue(
+            item.keterangan?.isNotEmpty == true ? item.keterangan! : '-')
+        ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Left);
+
+      sheet.cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: rowIndex))
+        ..value = _toNumericCell(item.nominal)
+        ..cellStyle = CellStyle(
+          horizontalAlign: HorizontalAlign.Right,
+          numberFormat: NumFormat.standard_3,
+        );
 
       rowIndex++;
     }
@@ -147,11 +171,21 @@ class LaporanPengeluaranExcelGenerator {
       ..value = TextCellValue('')
       ..cellStyle = totalStyle;
     sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: rowIndex))
-      ..value = TextCellValue('${items.length} Transaksi')
+      ..value = TextCellValue('')
       ..cellStyle = totalStyle;
     sheet.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: rowIndex))
-      ..value = TextCellValue(currencyFormat.format(double.parse(totalNominal.toString())))
+      ..value = TextCellValue('${items.length} Transaksi')
       ..cellStyle = totalStyle;
+    sheet.cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: rowIndex))
+      ..value = _toNumericCell(totalNominal)
+      ..cellStyle = totalNumStyle;
+
+    sheet.setColumnWidth(0, 6);
+    sheet.setColumnWidth(1, 14);
+    sheet.setColumnWidth(2, 24);
+    sheet.setColumnWidth(3, 22);
+    sheet.setColumnWidth(4, 34);
+    sheet.setColumnWidth(5, 18);
 
     return Uint8List.fromList(excel.encode()!);
   }

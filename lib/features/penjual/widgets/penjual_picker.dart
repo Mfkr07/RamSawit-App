@@ -3,8 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_list_tile.dart';
 import '../../../models/penjual.dart';
-import '../penjual_controller.dart';
 import '../penjual_form_modal.dart';
+import '../penjual_repository.dart';
+
+/// Provider khusus PenjualPicker agar tidak tercemar filter pencarian/nonaktif dari PenjualListPage.
+final penjualPickerActiveListProvider =
+    FutureProvider.autoDispose<List<Penjual>>((ref) async {
+  final repo = ref.watch(penjualRepositoryProvider);
+  return repo.getPenjualList(includeInactive: false);
+});
 
 /// Komponen Reusable Picker / Autocomplete Penjual.
 /// Memenuhi FR-2.3, FR-3.1, dan PRD §6 poin 2:
@@ -29,7 +36,7 @@ class PenjualPicker extends ConsumerStatefulWidget {
 }
 
 class _PenjualPickerState extends ConsumerState<PenjualPicker> {
-  Future<void> _openPickerModal() async {
+  Future<void> _openPickerModal(FormFieldState<Penjual> formFieldState) async {
     if (!widget.enabled) return;
 
     final selected = await showDialog<Penjual>(
@@ -39,6 +46,7 @@ class _PenjualPickerState extends ConsumerState<PenjualPicker> {
 
     if (selected != null) {
       widget.onChanged(selected);
+      formFieldState.didChange(selected);
     }
   }
 
@@ -52,7 +60,7 @@ class _PenjualPickerState extends ConsumerState<PenjualPicker> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             InkWell(
-              onTap: _openPickerModal,
+              onTap: () => _openPickerModal(formFieldState),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 decoration: BoxDecoration(
@@ -106,7 +114,10 @@ class _PenjualPickerState extends ConsumerState<PenjualPicker> {
                     if (widget.selectedPenjual != null && widget.enabled)
                       IconButton(
                         icon: const Icon(Icons.close, size: 18),
-                        onPressed: () => widget.onChanged(null),
+                        onPressed: () {
+                          widget.onChanged(null);
+                          formFieldState.didChange(null);
+                        },
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
                       )
@@ -160,6 +171,7 @@ class _PenjualSelectionDialogState
   Future<void> _handleAddNewPenjual() async {
     final newPenjual = await PenjualFormModal.show(context);
     if (newPenjual != null && mounted) {
+      ref.invalidate(penjualPickerActiveListProvider);
       // Langsung kembalikan penjual baru agar otomatis terpilih
       Navigator.of(context).pop(newPenjual);
     }
@@ -167,7 +179,7 @@ class _PenjualSelectionDialogState
 
   @override
   Widget build(BuildContext context) {
-    final penjualAsync = ref.watch(penjualListProvider);
+    final penjualAsync = ref.watch(penjualPickerActiveListProvider);
 
     return Dialog(
       backgroundColor: AppColors.canvas,

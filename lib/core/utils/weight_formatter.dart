@@ -6,9 +6,8 @@ import 'package:decimal/decimal.dart';
 /// - Format Indonesia: koma (,) untuk desimal, titik (.) untuk ribuan
 /// - Disertai suffix satuan ' kg' (contoh: 1.250,50 kg)
 class WeightFormatter {
-
   /// Format Decimal, num, atau string ke format berat Indonesia (contoh: 1.250,50 kg)
-  /// tanpa konversi ke tipe double untuk mencegah floating-point loss
+  /// tanpa konversi ke tipe double untuk mencegah floating-point loss.
   static String format(dynamic value, {bool includeUnit = true}) {
     if (value == null) return includeUnit ? '0,00 kg' : '0,00';
     Decimal? dec;
@@ -30,7 +29,6 @@ class WeightFormatter {
     final fracPart =
         (parts.length > 1 ? parts[1] : '').padRight(2, '0').substring(0, 2);
 
-    // Format ribuan pada bagian integer
     final buffer = StringBuffer();
     for (int i = 0; i < intPart.length; i++) {
       if (i > 0 && (intPart.length - i) % 3 == 0) {
@@ -46,16 +44,37 @@ class WeightFormatter {
     return includeUnit ? '$sign$formatted kg' : '$sign$formatted';
   }
 
-  /// Parsing input berat dari UI (contoh: '1.250,50', '1250.50') menjadi Decimal
+  /// Parsing input berat dari UI (contoh: '1.250,50', '1250.50', '1.250') menjadi Decimal.
   static Decimal? parse(String input) {
-    final cleanString = input
-        .replaceAll('kg', '')
-        .replaceAll('KG', '')
-        .replaceAll('.', '')
+    var s = input
+        .replaceAll(RegExp(r'kg', caseSensitive: false), '')
         .replaceAll(' ', '')
-        .replaceAll(',', '.')
         .trim();
-    if (cleanString.isEmpty) return null;
-    return Decimal.tryParse(cleanString);
+    if (s.isEmpty) return null;
+
+    if (s.contains(',')) {
+      // Format Indonesia: titik adalah pemisah ribuan, koma adalah desimal
+      s = s.replaceAll('.', '').replaceAll(',', '.');
+    } else if (s.contains('.')) {
+      final parts = s.split('.');
+      if (parts.length > 2) {
+        // Lebih dari 1 titik (contoh: '1.250.000') -> pemisah ribuan
+        s = s.replaceAll('.', '');
+      } else {
+        final beforeDot = parts[0];
+        final afterDot = parts[1];
+        // Jika diikuti tepat 3 digit dan bagian depan bukan 0 (contoh: '1.250'),
+        // perlakukan sebagai pemisah ribuan Indonesia.
+        // Jika 1-2 digit (contoh: '1250.50' atau '12.5'), biarkan sebagai desimal.
+        if (afterDot.length == 3 &&
+            beforeDot != '0' &&
+            beforeDot != '-0' &&
+            beforeDot.isNotEmpty) {
+          s = '$beforeDot$afterDot';
+        }
+      }
+    }
+
+    return Decimal.tryParse(s);
   }
 }

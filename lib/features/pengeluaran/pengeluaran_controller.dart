@@ -15,6 +15,7 @@ final pengeluaranListProvider =
     startDate: filter.startDate,
     endDate: filter.endDate,
     jenisPengeluaranId: filter.selectedJenisId,
+    metodePembayaran: filter.metodePembayaran,
     page: filter.page,
     pageSize: filter.pageSize,
   );

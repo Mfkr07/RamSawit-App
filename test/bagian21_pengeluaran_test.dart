@@ -1,12 +1,17 @@
 import 'package:decimal/decimal.dart';
+import 'package:excel/excel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:transaksi_sawit_app/features/dashboard/export/laporan_pendapatan_excel_generator.dart';
 import 'package:transaksi_sawit_app/features/dashboard/export/laporan_pendapatan_pdf_generator.dart';
+import 'package:transaksi_sawit_app/features/pengeluaran/export/export_laporan_pengeluaran_dialog.dart';
 import 'package:transaksi_sawit_app/features/pengeluaran/export/laporan_pengeluaran_excel_generator.dart';
 import 'package:transaksi_sawit_app/features/pengeluaran/export/laporan_pengeluaran_pdf_generator.dart';
 import 'package:transaksi_sawit_app/features/pengeluaran/pengeluaran_filter_state.dart';
+import 'package:transaksi_sawit_app/features/pengeluaran/pengeluaran_repository.dart';
 import 'package:transaksi_sawit_app/models/dashboard_analytics.dart';
 import 'package:transaksi_sawit_app/models/jenis_pengeluaran.dart';
 import 'package:transaksi_sawit_app/models/laporan_pendapatan.dart';
@@ -254,12 +259,55 @@ void main() {
       );
       expect(excelBytes.isNotEmpty, true);
 
+      final decoded = Excel.decodeBytes(excelBytes);
+      final sheet = decoded['Laporan Pengeluaran'];
+      final nominalCell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: 5, rowIndex: 5)).value;
+      expect(nominalCell, isA<IntCellValue>());
+      expect((nominalCell as IntCellValue).value, 750000);
+
       final pdfBytes = await LaporanPengeluaranPdfGenerator.generate(
         items: sampleList,
         startDate: DateTime(2026, 9, 1),
         endDate: DateTime(2026, 9, 30),
       );
       expect(pdfBytes.isNotEmpty, true);
+    });
+
+    test('8. Filter metodePembayaran bekerja pada PengeluaranFilterNotifier & Repository demo', () async {
+      PengeluaranRepository.seedDemoDataForTesting();
+      final notifier = PengeluaranFilterNotifier();
+      expect(notifier.state.metodePembayaran, isNull);
+
+      notifier.setMetodePembayaran('non_tunai');
+      expect(notifier.state.metodePembayaran, equals('non_tunai'));
+      expect(notifier.state.hasActiveFilter, isTrue);
+
+      final repo = PengeluaranRepository(null);
+      final nonTunai = await repo.fetchAllPengeluaranForExport(metodePembayaran: 'non_tunai');
+      expect(nonTunai.isNotEmpty, isTrue);
+      expect(nonTunai.every((e) => e.metodePembayaran == 'non_tunai'), isTrue);
+
+      notifier.setMetodePembayaran('semua');
+      expect(notifier.state.metodePembayaran, isNull);
+    });
+
+    testWidgets('9. ExportLaporanPengeluaranDialog merender total Decimal tanpa TypeError crash', (tester) async {
+      PengeluaranRepository.seedDemoDataForTesting();
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: Scaffold(
+              body: ExportLaporanPengeluaranDialog(),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Export Laporan Pengeluaran'), findsOneWidget);
+      expect(find.textContaining('4 Catatan'), findsOneWidget);
+      expect(find.textContaining('2.075.000'), findsOneWidget);
     });
   });
 }

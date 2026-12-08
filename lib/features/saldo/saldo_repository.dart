@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,6 +12,7 @@ import '../../models/saldo_ringkasan.dart';
 import '../../models/topup_saldo.dart';
 import '../../models/transaksi.dart';
 import '../../models/transaksi_non_tunai_harian.dart';
+import '../transaksi/transaksi_repository.dart';
 
 /// Item rincian transaksi pembelian yang mengurangi saldo untuk Laporan Saldo (FR-10.9)
 class PembelianPengurangSaldo {
@@ -40,17 +42,29 @@ class PembelianPengurangSaldo {
 }
 
 /// Repository untuk Modul Saldo / Dana Modal (PRD §7.10, Database.md §11)
+/// Mendukung presisi Decimal dan offline-first Drift v3 (`LocalTopupSaldo`).
 class SaldoRepository {
   final SupabaseClient? _client;
   final AppDatabase? _db;
 
   SaldoRepository([this._client, this._db]);
 
-  bool get isDemoMode => _client == null;
+  bool get isDemoMode => !SupabaseConfig.isConfigured || _client == null;
 
-  // Demo state in-memory untuk offline/testing (bersih tanpa dummy)
   static final List<TopupSaldo> _demoTopupList = [];
   static final List<PembelianPengurangSaldo> _demoPembelianList = [];
+
+  static final Random _rng = Random();
+
+  static String _generateUuidV4() {
+    final bytes = List<int>.generate(16, (_) => _rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+    final h = bytes.map(hex).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+        '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}';
+  }
 
   static void seedDemoDataForTesting() {
     _demoTopupList.clear();
@@ -121,52 +135,156 @@ class SaldoRepository {
     _demoPembelianList.clear();
   }
 
+  TopupSaldo _fromLocalTopup(LocalTopupSaldoData row) {
+    return TopupSaldo(
+      id: row.id,
+      tanggal: row.tanggal,
+      nominal: Decimal.tryParse(row.nominal) ?? Decimal.zero,
+      keterangan: row.keterangan,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+    );
+  }
+
+  LocalTopupSaldoCompanion _toLocalCompanion(
+    TopupSaldo t, {
+    required bool isSynced,
+  }) {
+    return LocalTopupSaldoCompanion(
+      id: Value(t.id),
+      tanggal: Value(t.tanggal),
+      nominal: Value(t.nominal.toString()),
+      keterangan: Value(t.keterangan),
+      createdBy: Value(t.createdBy),
+      createdAt: Value(t.createdAt),
+      deletedAt: const Value(null),
+      isSynced: Value(isSynced),
+      localUpdatedAt: Value(DateTime.now()),
+    );
+  }
+
+  Future<void> _ensureDemoLoadedFromDrift() async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      final localRows = await db.getActiveLocalTopupSaldo();
+      final existingIds = _demoTopupList.map((t) => t.id).toSet();
+      for (final row in localRows) {
+        if (!existingIds.contains(row.id)) {
+          _demoTopupList.add(_fromLocalTopup(row));
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<List<PembelianPengurangSaldo>> _getLocalPembelianTunaiFromDrift() async {
+    final db = _db;
+    if (db == null) return const [];
+    try {
+      final trxRows = await db.getAllLocalTransaksi();
+      final allItems = await db.getAllLocalTransaksiItems();
+      final penjualRows = await db.getAllLocalPenjual(includeInactive: true);
+      final penjualMap = {for (final p in penjualRows) p.id: p.nama};
+      final itemsByTrx = <String, List<LocalTransaksiItemData>>{};
+      for (final it in allItems) {
+        itemsByTrx.putIfAbsent(it.transaksiId, () => []).add(it);
+      }
+
+      return trxRows
+          .where((t) => t.status == 'selesai' && t.jenisPembayaran == 'tunai')
+          .map((t) {
+        final items = itemsByTrx[t.id] ?? const [];
+        final total = items.fold<Decimal>(
+          Decimal.zero,
+          (sum, it) => sum + (Decimal.tryParse(it.subtotal) ?? Decimal.zero),
+        );
+        return PembelianPengurangSaldo(
+          id: t.id,
+          kodeTransaksi: t.kodeTransaksi,
+          tanggal: t.tanggalTransaksi,
+          namaPenjual: penjualMap[t.penjualId] ?? 'Petani Sawit',
+          nominal: total,
+        );
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  List<PembelianPengurangSaldo> _getEffectiveDemoPembelian() {
+    final map = <String, PembelianPengurangSaldo>{
+      for (final p in _demoPembelianList) p.id: p,
+    };
+    for (final trx in TransaksiRepository.demoRingkasanList) {
+      if (trx.status == 'selesai' && trx.jenisPembayaran == 'tunai') {
+        map[trx.id] = PembelianPengurangSaldo.fromTransaksiRingkasan(trx);
+      }
+    }
+    return map.values.toList();
+  }
+
+  bool _isWithinDates(DateTime dt, DateTime? startDate, DateTime? endDate) {
+    final d = DateTime(dt.year, dt.month, dt.day);
+    if (startDate != null) {
+      final s = DateTime(startDate.year, startDate.month, startDate.day);
+      if (d.isBefore(s)) return false;
+    }
+    if (endDate != null) {
+      final e = DateTime(endDate.year, endDate.month, endDate.day);
+      if (d.isAfter(e)) return false;
+    }
+    return true;
+  }
+
+  SaldoRingkasan _buildRingkasanFromLists({
+    required List<TopupSaldo> topups,
+    required List<PembelianPengurangSaldo> pembelians,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) {
+    final totalTopupAll = topups.fold<Decimal>(
+      Decimal.zero,
+      (sum, item) => sum + item.nominal,
+    );
+    final totalPemakaianAll = pembelians.fold<Decimal>(
+      Decimal.zero,
+      (sum, item) => sum + item.nominal,
+    );
+
+    Decimal totalTopupPeriode = totalTopupAll;
+    Decimal totalPemakaianPeriode = totalPemakaianAll;
+
+    if (startDate != null || endDate != null) {
+      totalTopupPeriode = topups
+          .where((t) => _isWithinDates(t.tanggal, startDate, endDate))
+          .fold<Decimal>(Decimal.zero, (sum, item) => sum + item.nominal);
+      totalPemakaianPeriode = pembelians
+          .where((t) => _isWithinDates(t.tanggal, startDate, endDate))
+          .fold<Decimal>(Decimal.zero, (sum, item) => sum + item.nominal);
+    }
+
+    return SaldoRingkasan(
+      totalTopup: totalTopupAll,
+      totalPemakaian: totalPemakaianAll,
+      sisaSaldo: totalTopupAll - totalPemakaianAll,
+      totalTopupPeriode: totalTopupPeriode,
+      totalPemakaianPeriode: totalPemakaianPeriode,
+    );
+  }
+
   /// Mengambil data ringkasan saldo saat ini beserta total top up & pemakaian sesuai filter periode (FR-10.2, FR-10.3)
   Future<SaldoRingkasan> getSaldoRingkasan({
     DateTime? startDate,
     DateTime? endDate,
   }) async {
     if (isDemoMode) {
+      await _ensureDemoLoadedFromDrift();
       await Future.delayed(const Duration(milliseconds: 100));
-      final totalTopupAll = _demoTopupList.fold<Decimal>(
-        Decimal.zero,
-        (sum, item) => sum + item.nominal,
-      );
-      final totalPemakaianAll = _demoPembelianList.fold<Decimal>(
-        Decimal.zero,
-        (sum, item) => sum + item.nominal,
-      );
-
-      Decimal totalTopupPeriode = totalTopupAll;
-      Decimal totalPemakaianPeriode = totalPemakaianAll;
-
-      if (startDate != null || endDate != null) {
-        final startDay = startDate != null
-            ? DateTime(startDate.year, startDate.month, startDate.day)
-            : null;
-        final endDay = endDate != null
-            ? DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59)
-            : null;
-
-        totalTopupPeriode = _demoTopupList
-            .where((t) =>
-                (startDay == null || !t.tanggal.isBefore(startDay)) &&
-                (endDay == null || !t.tanggal.isAfter(endDay)))
-            .fold<Decimal>(Decimal.zero, (sum, item) => sum + item.nominal);
-
-        totalPemakaianPeriode = _demoPembelianList
-            .where((t) =>
-                (startDay == null || !t.tanggal.isBefore(startDay)) &&
-                (endDay == null || !t.tanggal.isAfter(endDay)))
-            .fold<Decimal>(Decimal.zero, (sum, item) => sum + item.nominal);
-      }
-
-      return SaldoRingkasan(
-        totalTopup: totalTopupAll,
-        totalPemakaian: totalPemakaianAll,
-        sisaSaldo: totalTopupAll - totalPemakaianAll,
-        totalTopupPeriode: totalTopupPeriode,
-        totalPemakaianPeriode: totalPemakaianPeriode,
+      return _buildRingkasanFromLists(
+        topups: _demoTopupList,
+        pembelians: _getEffectiveDemoPembelian(),
+        startDate: startDate,
+        endDate: endDate,
       );
     }
 
@@ -186,7 +304,6 @@ class SaldoRepository {
           baseRingkasan = SaldoRingkasan.zero();
         }
       } catch (_) {
-        // Fallback akumulasi total
         final topupList = await client.from('topup_saldo').select('nominal');
         final trxList = await client
             .from('v_transaksi_ringkasan')
@@ -196,11 +313,13 @@ class SaldoRepository {
 
         var sumTopup = Decimal.zero;
         for (final item in (topupList as List)) {
-          sumTopup += Decimal.tryParse(item['nominal']?.toString() ?? '0') ?? Decimal.zero;
+          sumTopup +=
+              Decimal.tryParse(item['nominal']?.toString() ?? '0') ?? Decimal.zero;
         }
         var sumTrx = Decimal.zero;
         for (final item in (trxList as List)) {
-          sumTrx += Decimal.tryParse(item['total_nilai']?.toString() ?? '0') ?? Decimal.zero;
+          sumTrx +=
+              Decimal.tryParse(item['total_nilai']?.toString() ?? '0') ?? Decimal.zero;
         }
 
         baseRingkasan = SaldoRingkasan(
@@ -210,7 +329,7 @@ class SaldoRepository {
         );
       }
 
-      // 2. Hitung total top up dan total pemakaian dalam periode filter
+      // 2. Hitung total top up dan total pemakaian dalam periode filter secara paralel
       Decimal totalTopupPeriode = baseRingkasan.totalTopup;
       Decimal totalPemakaianPeriode = baseRingkasan.totalPemakaian;
 
@@ -233,16 +352,21 @@ class SaldoRepository {
           trxQuery = trxQuery.lte('tanggal_transaksi', eStr);
         }
 
-        final topupPeriodeRes = await topupQuery;
+        final periodeResults = await Future.wait<dynamic>([
+          topupQuery,
+          trxQuery,
+        ]);
+
+        final topupPeriodeRes = periodeResults[0] as List;
         totalTopupPeriode = Decimal.zero;
-        for (final item in (topupPeriodeRes as List)) {
+        for (final item in topupPeriodeRes) {
           totalTopupPeriode +=
               Decimal.tryParse(item['nominal']?.toString() ?? '0') ?? Decimal.zero;
         }
 
-        final trxPeriodeRes = await trxQuery;
+        final trxPeriodeRes = periodeResults[1] as List;
         totalPemakaianPeriode = Decimal.zero;
-        for (final item in (trxPeriodeRes as List)) {
+        for (final item in trxPeriodeRes) {
           totalPemakaianPeriode +=
               Decimal.tryParse(item['total_nilai']?.toString() ?? '0') ?? Decimal.zero;
         }
@@ -253,11 +377,47 @@ class SaldoRepository {
         totalPemakaianPeriode: totalPemakaianPeriode,
       );
     } catch (e) {
-      if (isDemoMode) {
-        return SaldoRingkasan.zero();
+      final db = _db;
+      if (db != null && e is! AuthException) {
+        try {
+          final topups =
+              (await db.getActiveLocalTopupSaldo()).map(_fromLocalTopup).toList();
+          final pembelians = await _getLocalPembelianTunaiFromDrift();
+          return _buildRingkasanFromLists(
+            topups: topups,
+            pembelians: pembelians,
+            startDate: startDate,
+            endDate: endDate,
+          );
+        } catch (_) {}
       }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
+  }
+
+  PaginatedResult<TopupSaldo> _filterAndPaginateTopup(
+    List<TopupSaldo> source, {
+    DateTime? startDate,
+    DateTime? endDate,
+    int page = 1,
+    int pageSize = 15,
+  }) {
+    var filtered = source
+        .where((t) => _isWithinDates(t.tanggal, startDate, endDate))
+        .toList()
+      ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+
+    final totalCount = filtered.length;
+    final from = (page - 1) * pageSize;
+    final to = (from + pageSize).clamp(0, totalCount);
+    final items = from < totalCount ? filtered.sublist(from, to) : <TopupSaldo>[];
+
+    return PaginatedResult<TopupSaldo>(
+      items: items,
+      totalCount: totalCount,
+      page: page,
+      pageSize: pageSize,
+    );
   }
 
   /// Mengambil daftar riwayat top up dengan paginasi dan filter tanggal (FR-10.4)
@@ -268,28 +428,12 @@ class SaldoRepository {
     int pageSize = 15,
   }) async {
     if (isDemoMode) {
-      await Future.delayed(const Duration(milliseconds: 150));
-      var filtered = List<TopupSaldo>.from(_demoTopupList);
-
-      if (startDate != null) {
-        final startDay = DateTime(startDate.year, startDate.month, startDate.day);
-        filtered = filtered.where((t) => !t.tanggal.isBefore(startDay)).toList();
-      }
-      if (endDate != null) {
-        final endDay = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
-        filtered = filtered.where((t) => !t.tanggal.isAfter(endDay)).toList();
-      }
-
-      filtered.sort((a, b) => b.tanggal.compareTo(a.tanggal));
-
-      final totalCount = filtered.length;
-      final from = (page - 1) * pageSize;
-      final to = (from + pageSize).clamp(0, totalCount);
-      final items = from < totalCount ? filtered.sublist(from, to) : <TopupSaldo>[];
-
-      return PaginatedResult<TopupSaldo>(
-        items: items,
-        totalCount: totalCount,
+      await _ensureDemoLoadedFromDrift();
+      await Future.delayed(const Duration(milliseconds: 120));
+      return _filterAndPaginateTopup(
+        _demoTopupList,
+        startDate: startDate,
+        endDate: endDate,
         page: page,
         pageSize: pageSize,
       );
@@ -340,6 +484,18 @@ class SaldoRepository {
           .map((json) => TopupSaldo.fromJson(json as Map<String, dynamic>))
           .toList();
 
+      final db = _db;
+      if (db != null) {
+        try {
+          for (final t in items) {
+            final existing = await db.getLocalTopupSaldoById(t.id);
+            if (existing == null || existing.isSynced) {
+              await db.upsertLocalTopupSaldo(_toLocalCompanion(t, isSynced: true));
+            }
+          }
+        } catch (_) {}
+      }
+
       return PaginatedResult<TopupSaldo>(
         items: items,
         totalCount: totalCount,
@@ -347,13 +503,19 @@ class SaldoRepository {
         pageSize: pageSize,
       );
     } catch (e) {
-      if (isDemoMode) {
-        return PaginatedResult<TopupSaldo>(
-          items: _demoTopupList,
-          totalCount: _demoTopupList.length,
-          page: 1,
-          pageSize: pageSize,
-        );
+      final db = _db;
+      if (db != null && e is! AuthException) {
+        try {
+          final topups =
+              (await db.getActiveLocalTopupSaldo()).map(_fromLocalTopup).toList();
+          return _filterAndPaginateTopup(
+            topups,
+            startDate: startDate,
+            endDate: endDate,
+            page: page,
+            pageSize: pageSize,
+          );
+        } catch (_) {}
       }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
@@ -373,36 +535,26 @@ class SaldoRepository {
     return paginated.items;
   }
 
-  /// Mengambil rincian transaksi pembelian berstatus 'selesai' dalam rentang tanggal
+  /// Mengambil rincian transaksi pembelian berstatus 'selesai' & 'tunai' dalam rentang tanggal
   /// untuk Export Laporan Saldo Bagian 3 (FR-10.9)
   Future<List<PembelianPengurangSaldo>> fetchTransaksiPembelianRingkasForPeriod({
     DateTime? startDate,
     DateTime? endDate,
   }) async {
     if (isDemoMode) {
-      await Future.delayed(const Duration(milliseconds: 150));
-      return [
-        PembelianPengurangSaldo(
-          id: 'trx-1',
-          kodeTransaksi: 'TRX-20260919-001',
-          tanggal: DateTime.now().subtract(const Duration(days: 1)),
-          namaPenjual: 'Pak Budi Hartono',
-          nominal: Decimal.parse('18500000'),
-        ),
-        PembelianPengurangSaldo(
-          id: 'trx-2',
-          kodeTransaksi: 'TRX-20260919-002',
-          tanggal: DateTime.now(),
-          namaPenjual: 'Haji Mansur',
-          nominal: Decimal.parse('24000000'),
-        ),
-      ];
+      await Future.delayed(const Duration(milliseconds: 120));
+      final list = _getEffectiveDemoPembelian()
+          .where((p) => _isWithinDates(p.tanggal, startDate, endDate))
+          .toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      return list;
     }
 
     try {
       var query = _client!
           .from('v_transaksi_ringkasan')
-          .select('id, kode_transaksi, tanggal_transaksi, status, nama_penjual, total_nilai, jenis_pembayaran')
+          .select(
+              'id, kode_transaksi, tanggal_transaksi, status, nama_penjual, total_nilai, jenis_pembayaran')
           .eq('status', 'selesai')
           .eq('jenis_pembayaran', 'tunai');
 
@@ -436,63 +588,90 @@ class SaldoRepository {
         );
       }).toList();
     } catch (e) {
+      if (_db != null && e is! AuthException) {
+        try {
+          final local = await _getLocalPembelianTunaiFromDrift();
+          return local
+              .where((p) => _isWithinDates(p.tanggal, startDate, endDate))
+              .toList()
+            ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+        } catch (_) {}
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
   }
 
-  /// Mencatat Top Up dana modal baru (FR-10.1)
+  /// Mencatat Top Up dana modal baru (Local-first write-through)
   Future<TopupSaldo> createTopup({
     required DateTime tanggal,
     required Decimal nominal,
     String? keterangan,
   }) async {
     if (nominal <= Decimal.zero) {
-      throw const FormatException('Nominal top up harus lebih besar dari Rp 0.');
+      throw const FormatException(
+          'Nominal top up harus lebih besar dari Rp 0.');
     }
 
     final userId = _client?.auth.currentUser?.id;
-    final userName = _client?.auth.currentUser?.userMetadata?['nama'] as String? ?? 'Administrator';
+    final userName =
+        _client?.auth.currentUser?.userMetadata?['nama'] as String? ??
+            'Administrator';
+    final cleanKet =
+        keterangan?.trim().isEmpty == true ? null : keterangan?.trim();
+    final now = DateTime.now();
 
     if (isDemoMode) {
-      await Future.delayed(const Duration(milliseconds: 150));
-      final newId = 'tp-${DateTime.now().millisecondsSinceEpoch}';
+      await Future.delayed(const Duration(milliseconds: 120));
+      final newId = 'tp-${now.millisecondsSinceEpoch}';
       final created = TopupSaldo(
         id: newId,
         tanggal: tanggal,
         nominal: nominal,
-        keterangan: keterangan?.trim(),
+        keterangan: cleanKet,
         createdBy: userId ?? 'demo-admin',
         createdByName: userName,
-        createdAt: DateTime.now(),
+        createdAt: now,
       );
       _demoTopupList.insert(0, created);
 
       final db = _db;
       if (db != null) {
         try {
-          await db.into(db.localTopupSaldo).insert(
-                LocalTopupSaldoCompanion.insert(
-                  id: newId,
-                  nominal: nominal.toString(),
-                  tanggal: tanggal,
-                  keterangan: Value(keterangan?.trim()),
-                  status: const Value('aktif'),
-                  createdBy: Value(userId ?? 'demo-admin'),
-                  isSynced: const Value(false),
-                ),
-              );
+          await db.upsertLocalTopupSaldo(
+            _toLocalCompanion(created, isSynced: false),
+          );
         } catch (_) {}
       }
 
       return created;
     }
 
+    final draftId = _generateUuidV4();
+    final localDraft = TopupSaldo(
+      id: draftId,
+      tanggal: tanggal,
+      nominal: nominal,
+      keterangan: cleanKet,
+      createdBy: userId,
+      createdByName: userName,
+      createdAt: now,
+    );
+
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.upsertLocalTopupSaldo(
+          _toLocalCompanion(localDraft, isSynced: false),
+        );
+      } catch (_) {}
+    }
+
     try {
       final insertData = {
+        'id': draftId,
         'tanggal': tanggal.toIso8601String().split('T').first,
         'nominal': nominal.toString(),
-        if (keterangan != null && keterangan.trim().isNotEmpty)
-          'keterangan': keterangan.trim(),
+        'keterangan': ?cleanKet,
         'created_by': ?userId,
       };
 
@@ -502,25 +681,92 @@ class SaldoRepository {
           .select('*')
           .single();
 
-      return TopupSaldo.fromJson(response);
+      final saved = TopupSaldo.fromJson(response);
+      if (db != null) {
+        try {
+          await db.upsertLocalTopupSaldo(
+            _toLocalCompanion(saved, isSynced: true),
+          );
+        } catch (_) {}
+      }
+      return saved;
     } catch (e) {
+      if (e is! PostgrestException && db != null) {
+        return localDraft;
+      }
+      if (db != null) {
+        try {
+          await db.hardDeleteLocalTopupSaldo(draftId);
+        } catch (_) {}
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
   }
 
-  /// Menghapus catatan top up jika diperlukan
+  /// Menghapus catatan top up (dengan tombstone offline sync)
   Future<void> deleteTopup(String id) async {
     if (isDemoMode) {
       await Future.delayed(const Duration(milliseconds: 100));
       _demoTopupList.removeWhere((t) => t.id == id);
+      final db = _db;
+      if (db != null) {
+        try {
+          await db.hardDeleteLocalTopupSaldo(id);
+        } catch (_) {}
+      }
       return;
+    }
+
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.softDeleteLocalTopupSaldo(id);
+      } catch (_) {}
     }
 
     try {
       await _client!.from('topup_saldo').delete().eq('id', id);
+      if (db != null) {
+        try {
+          await db.hardDeleteLocalTopupSaldo(id);
+        } catch (_) {}
+      }
     } catch (e) {
+      if (e is! PostgrestException && db != null) {
+        return;
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
+  }
+
+  List<PemakaianSaldoHarian> _groupPemakaianByDay(
+    List<PembelianPengurangSaldo> filtered,
+  ) {
+    final Map<String, (DateTime, Decimal, int)> groups = {};
+    for (final item in filtered) {
+      final dateKey =
+          '${item.tanggal.year}-${item.tanggal.month.toString().padLeft(2, '0')}-${item.tanggal.day.toString().padLeft(2, '0')}';
+      final prev = groups[dateKey];
+      if (prev != null) {
+        groups[dateKey] = (prev.$1, prev.$2 + item.nominal, prev.$3 + 1);
+      } else {
+        groups[dateKey] = (
+          DateTime(item.tanggal.year, item.tanggal.month, item.tanggal.day),
+          item.nominal,
+          1,
+        );
+      }
+    }
+
+    final result = groups.values
+        .map((g) => PemakaianSaldoHarian(
+              tanggal: g.$1,
+              totalPemakaian: g.$2,
+              jumlahTransaksi: g.$3,
+            ))
+        .toList();
+    result.sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    return result;
   }
 
   /// Mengambil data total pemakaian saldo oleh kasir per hari (minus -)
@@ -530,35 +776,10 @@ class SaldoRepository {
   }) async {
     if (isDemoMode) {
       await Future.delayed(const Duration(milliseconds: 100));
-      var filtered = List<PembelianPengurangSaldo>.from(_demoPembelianList);
-
-      if (startDate != null) {
-        final startDay = DateTime(startDate.year, startDate.month, startDate.day);
-        filtered = filtered.where((t) => !t.tanggal.isBefore(startDay)).toList();
-      }
-      if (endDate != null) {
-        final endDay = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
-        filtered = filtered.where((t) => !t.tanggal.isAfter(endDay)).toList();
-      }
-
-      final Map<String, (DateTime, Decimal, int)> groups = {};
-      for (final item in filtered) {
-        final dateKey = '${item.tanggal.year}-${item.tanggal.month.toString().padLeft(2, '0')}-${item.tanggal.day.toString().padLeft(2, '0')}';
-        final prev = groups[dateKey];
-        if (prev != null) {
-          groups[dateKey] = (prev.$1, prev.$2 + item.nominal, prev.$3 + 1);
-        } else {
-          groups[dateKey] = (DateTime(item.tanggal.year, item.tanggal.month, item.tanggal.day), item.nominal, 1);
-        }
-      }
-
-      final result = groups.values.map((g) => PemakaianSaldoHarian(
-        tanggal: g.$1,
-        totalPemakaian: g.$2,
-        jumlahTransaksi: g.$3,
-      )).toList();
-      result.sort((a, b) => b.tanggal.compareTo(a.tanggal));
-      return result;
+      final filtered = _getEffectiveDemoPembelian()
+          .where((t) => _isWithinDates(t.tanggal, startDate, endDate))
+          .toList();
+      return _groupPemakaianByDay(filtered);
     }
 
     try {
@@ -582,7 +803,8 @@ class SaldoRepository {
         );
       }
 
-      final response = await query.order('tanggal_transaksi', ascending: false).limit(5000);
+      final response =
+          await query.order('tanggal_transaksi', ascending: false).limit(5000);
       final Map<String, (DateTime, Decimal, int)> groups = {};
 
       for (final row in (response as List)) {
@@ -590,7 +812,8 @@ class SaldoRepository {
         if (rawDate == null) continue;
         final dateKey = rawDate.split('T').first;
         final dt = DateTime.tryParse(dateKey) ?? DateTime.now();
-        final val = Decimal.tryParse(row['total_nilai']?.toString() ?? '0') ?? Decimal.zero;
+        final val =
+            Decimal.tryParse(row['total_nilai']?.toString() ?? '0') ?? Decimal.zero;
 
         final prev = groups[dateKey];
         if (prev != null) {
@@ -600,14 +823,26 @@ class SaldoRepository {
         }
       }
 
-      final result = groups.values.map((g) => PemakaianSaldoHarian(
-        tanggal: g.$1,
-        totalPemakaian: g.$2,
-        jumlahTransaksi: g.$3,
-      )).toList();
+      final result = groups.values
+          .map((g) => PemakaianSaldoHarian(
+                tanggal: g.$1,
+                totalPemakaian: g.$2,
+                jumlahTransaksi: g.$3,
+              ))
+          .toList();
       result.sort((a, b) => b.tanggal.compareTo(a.tanggal));
       return result;
     } catch (e) {
+      if (_db != null && e is! AuthException) {
+        try {
+          final local = await _getLocalPembelianTunaiFromDrift();
+          return _groupPemakaianByDay(
+            local
+                .where((t) => _isWithinDates(t.tanggal, startDate, endDate))
+                .toList(),
+          );
+        } catch (_) {}
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
   }
@@ -618,7 +853,35 @@ class SaldoRepository {
     DateTime? endDate,
   }) async {
     if (isDemoMode) {
-      return [];
+      final Map<String, (DateTime, Decimal, int)> groups = {};
+      for (final trx in TransaksiRepository.demoRingkasanList) {
+        if (trx.status != 'selesai' || trx.jenisPembayaran != 'non_tunai') {
+          continue;
+        }
+        if (!_isWithinDates(trx.tanggalTransaksi, startDate, endDate)) continue;
+        final dateKey =
+            '${trx.tanggalTransaksi.year}-${trx.tanggalTransaksi.month.toString().padLeft(2, '0')}-${trx.tanggalTransaksi.day.toString().padLeft(2, '0')}';
+        final prev = groups[dateKey];
+        if (prev != null) {
+          groups[dateKey] = (prev.$1, prev.$2 + trx.totalNilai, prev.$3 + 1);
+        } else {
+          groups[dateKey] = (
+            DateTime(trx.tanggalTransaksi.year, trx.tanggalTransaksi.month,
+                trx.tanggalTransaksi.day),
+            trx.totalNilai,
+            1,
+          );
+        }
+      }
+      final result = groups.values
+          .map((g) => TransaksiNonTunaiHarian(
+                tanggal: g.$1,
+                totalNilai: g.$2,
+                jumlahTransaksi: g.$3,
+              ))
+          .toList()
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      return result;
     }
 
     try {
@@ -647,14 +910,11 @@ class SaldoRepository {
     }
   }
 
-  /// Mengambil linimasa aktivitas mutasi saldo (+ Top Up per aksi, - Pemakaian per hari)
-  Future<List<MutasiSaldoItem>> fetchMutasiLinimasa({
-    DateTime? startDate,
-    DateTime? endDate,
-  }) async {
-    final topups = await fetchAllTopupForPeriod(startDate: startDate, endDate: endDate);
-    final pemakaians = await fetchPemakaianHarian(startDate: startDate, endDate: endDate);
-
+  /// Membangun linimasa aktivitas mutasi saldo dari data yang sudah diambil
+  List<MutasiSaldoItem> buildMutasiLinimasa({
+    required List<TopupSaldo> topups,
+    required List<PemakaianSaldoHarian> pemakaians,
+  }) {
     final List<MutasiSaldoItem> list = [
       ...topups.map((t) => MutasiSaldoItem.topup(t)),
       ...pemakaians.map((p) => MutasiSaldoItem.pemakaian(p)),
@@ -662,6 +922,21 @@ class SaldoRepository {
 
     list.sort((a, b) => b.tanggal.compareTo(a.tanggal));
     return list;
+  }
+
+  /// Mengambil linimasa aktivitas mutasi saldo (+ Top Up per aksi, - Pemakaian per hari)
+  Future<List<MutasiSaldoItem>> fetchMutasiLinimasa({
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    final results = await Future.wait<dynamic>([
+      fetchAllTopupForPeriod(startDate: startDate, endDate: endDate),
+      fetchPemakaianHarian(startDate: startDate, endDate: endDate),
+    ]);
+    return buildMutasiLinimasa(
+      topups: results[0] as List<TopupSaldo>,
+      pemakaians: results[1] as List<PemakaianSaldoHarian>,
+    );
   }
 }
 

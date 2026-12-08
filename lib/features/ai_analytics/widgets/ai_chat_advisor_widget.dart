@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/ai_endpoint_config_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/ai_insight.dart';
 import '../ai_analytics_controller.dart';
@@ -53,6 +54,13 @@ class _AiChatAdvisorWidgetState extends ConsumerState<AiChatAdvisorWidget> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(aiAnalyticsControllerProvider);
+    final cfg = ref.watch(aiEndpointConfigProvider).asData?.value;
+    final isExternalLlm = cfg == null || (cfg.isEnabled && cfg.hasValidUrl);
+    final subtitleLabel = cfg != null
+        ? (isExternalLlm
+            ? 'Terhubung ke ${cfg.displayEndpointSummary}'
+            : 'Mode Analisis Deterministik Lokal (Tanpa LLM Eksternal)')
+        : 'Asisten Keputusan Bisnis Berbasis Data Operasional';
     final messages = state.chatMessages;
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 650;
@@ -92,11 +100,11 @@ class _AiChatAdvisorWidgetState extends ConsumerState<AiChatAdvisorWidget> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        const Text(
                           'KONSULTASI ASISTEN AI BISNIS',
                           style: TextStyle(
                             fontSize: 12,
@@ -106,8 +114,8 @@ class _AiChatAdvisorWidgetState extends ConsumerState<AiChatAdvisorWidget> {
                           ),
                         ),
                         Text(
-                          'Didukung 9router Local AI (Port 20128) • Claude & Gemini',
-                          style: TextStyle(
+                          subtitleLabel,
+                          style: const TextStyle(
                             fontSize: 10.5,
                             color: AppColors.inkMuted,
                           ),
@@ -137,24 +145,38 @@ class _AiChatAdvisorWidgetState extends ConsumerState<AiChatAdvisorWidget> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: AppColors.success.withValues(alpha: 0.12),
+                      color: (isExternalLlm
+                              ? AppColors.success
+                              : AppColors.primary)
+                          .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(2.0),
                       border: Border.all(
-                        color: AppColors.success.withValues(alpha: 0.3),
+                        color: (isExternalLlm
+                                ? AppColors.success
+                                : AppColors.primary)
+                            .withValues(alpha: 0.3),
                         width: 0.8,
                       ),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.circle, size: 6, color: AppColors.success),
-                        SizedBox(width: 4),
+                        Icon(
+                          Icons.circle,
+                          size: 6,
+                          color: isExternalLlm
+                              ? AppColors.success
+                              : AppColors.primary,
+                        ),
+                        const SizedBox(width: 4),
                         Text(
-                          'AKTIF',
+                          isExternalLlm ? 'AKTIF' : 'LOKAL',
                           style: TextStyle(
                             fontSize: 9.5,
                             fontWeight: FontWeight.w700,
-                            color: AppColors.success,
+                            color: isExternalLlm
+                                ? AppColors.success
+                                : AppColors.primary,
                           ),
                         ),
                       ],

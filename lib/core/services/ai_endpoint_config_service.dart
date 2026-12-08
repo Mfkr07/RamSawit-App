@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,8 +16,8 @@ class AiEndpointConfig {
     this.isEnabled = true,
   });
 
-  /// Default API Key bawaan untuk 9router lokal
-  static const default9RouterKey = 'sk-66e08effc02f9916-2mrqwi-c58ba80f';
+  /// Default API Key dikosongkan demi keamanan (AGENTS.md §9: dilarang hardcode).
+  static const default9RouterKey = '';
 
   /// Default bawaan: 9router Local proxy port 20128
   factory AiEndpointConfig.defaultConfig() {
@@ -28,7 +29,23 @@ class AiEndpointConfig {
     );
   }
 
-  bool get hasValidUrl => baseUrl.trim().isNotEmpty && baseUrl.startsWith('http');
+  bool get hasValidUrl =>
+      baseUrl.trim().isNotEmpty && baseUrl.startsWith('http');
+
+  /// Ringkasan host & model aktif untuk ditampilkan pada badge UI.
+  String get displayEndpointSummary {
+    if (!isEnabled || !hasValidUrl) {
+      return 'Mesin Analisis Lokal';
+    }
+    try {
+      final uri = Uri.parse(baseUrl.trim());
+      final hostPort = uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
+      final shortModel = modelName.trim().isEmpty ? 'LLM' : modelName.trim();
+      return '$hostPort • $shortModel';
+    } catch (_) {
+      return modelName.trim().isEmpty ? 'Endpoint LLM Aktif' : modelName.trim();
+    }
+  }
 
   AiEndpointConfig copyWith({
     String? baseUrl,
@@ -61,7 +78,7 @@ class AiEndpointConfig {
   }
 }
 
-/// Service untuk menyimpan & memuat konfigurasi endpoint AI kustom pengguna
+/// Service untuk menyimpan & memuat konfigurasi endpoint AI kustom pengguna.
 class AiEndpointConfigService {
   static const _storage = FlutterSecureStorage(
     aOptions: AndroidOptions(resetOnError: true),
@@ -72,25 +89,21 @@ class AiEndpointConfigService {
   static const _keyModelName = 'ai_endpoint_model_name';
   static const _keyIsEnabled = 'ai_endpoint_is_enabled';
 
-  /// Membaca konfigurasi AI
+  /// Membaca konfigurasi AI dari SharedPreferences & FlutterSecureStorage.
   static Future<AiEndpointConfig> loadConfig() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final baseUrl = prefs.getString(_keyBaseUrl) ?? 'http://localhost:20128/v1';
-      final modelName = prefs.getString(_keyModelName) ?? 'ag/gemini-3.8-flash-medium';
+      final baseUrl =
+          prefs.getString(_keyBaseUrl) ?? 'http://localhost:20128/v1';
+      final modelName =
+          prefs.getString(_keyModelName) ?? 'ag/gemini-3.8-flash-medium';
       final isEnabled = prefs.getBool(_keyIsEnabled) ?? true;
 
-      // Ambil API key dari secure storage
       String apiKey = '';
       try {
         apiKey = await _storage.read(key: _keyApiKey) ?? '';
       } catch (_) {
         apiKey = prefs.getString(_keyApiKey) ?? '';
-      }
-
-      // Jika menggunakan 9router lokal dan belum ada API key, gunakan default key
-      if (apiKey.trim().isEmpty && baseUrl.contains('20128')) {
-        apiKey = AiEndpointConfig.default9RouterKey;
       }
 
       return AiEndpointConfig(
@@ -104,7 +117,7 @@ class AiEndpointConfigService {
     }
   }
 
-  /// Menyimpan konfigurasi AI
+  /// Menyimpan konfigurasi AI (API key disimpan di FlutterSecureStorage).
   static Future<void> saveConfig(AiEndpointConfig config) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyBaseUrl, config.baseUrl.trim());
@@ -118,3 +131,8 @@ class AiEndpointConfigService {
     }
   }
 }
+
+/// Provider reaktif untuk membaca konfigurasi endpoint AI aktif di UI.
+final aiEndpointConfigProvider = FutureProvider<AiEndpointConfig>((ref) async {
+  return AiEndpointConfigService.loadConfig();
+});

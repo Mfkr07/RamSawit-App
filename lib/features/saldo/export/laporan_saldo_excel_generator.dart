@@ -32,6 +32,14 @@ class LaporanSaldoExcelGenerator {
     return 'Laporan-Saldo-Dana-Modal-$rangePart.$extension';
   }
 
+  static CellValue _toNumericCell(Decimal val) {
+    final d = double.tryParse(val.toString()) ?? 0.0;
+    if (d == d.roundToDouble() && d.abs() <= 9007199254740991) {
+      return IntCellValue(d.toInt());
+    }
+    return DoubleCellValue(d);
+  }
+
   static Uint8List generate({
     required SaldoRingkasan ringkasan,
     required List<TopupSaldo> topupItems,
@@ -72,12 +80,20 @@ class LaporanSaldoExcelGenerator {
       fontColorHex: ExcelColor.fromHexString('#161616'),
     );
 
-    final dateFormat = DateFormat('dd/MM/yyyy');
-    final currencyFormat = NumberFormat.currency(
-      locale: 'id_ID',
-      symbol: 'Rp ',
-      decimalDigits: 0,
+    final totalNumStyle = CellStyle(
+      bold: true,
+      backgroundColorHex: ExcelColor.fromHexString('#E0E0E0'),
+      fontColorHex: ExcelColor.fromHexString('#161616'),
+      horizontalAlign: HorizontalAlign.Right,
+      numberFormat: NumFormat.standard_3,
     );
+
+    final numCellStyle = CellStyle(
+      horizontalAlign: HorizontalAlign.Right,
+      numberFormat: NumFormat.standard_3,
+    );
+
+    final dateFormat = DateFormat('dd/MM/yyyy');
 
     // 1. Judul & Metadata Periode
     sheet.cell(CellIndex.indexByString('A1'))
@@ -106,21 +122,34 @@ class LaporanSaldoExcelGenerator {
       ..value = TextCellValue('A. RINGKASAN SALDO & MODAL')
       ..cellStyle = subHeaderStyle;
 
-    sheet.cell(CellIndex.indexByString('A6')).value = TextCellValue('Total Top Up Dana Modal');
+    sheet.cell(CellIndex.indexByString('A6')).value =
+        TextCellValue('Total Top Up Dana Modal (Rp)');
     sheet.cell(CellIndex.indexByString('B6'))
-      ..value = TextCellValue(currencyFormat.format(double.tryParse(ringkasan.totalTopup.toString()) ?? 0))
-      ..cellStyle = CellStyle(bold: true);
-
-    sheet.cell(CellIndex.indexByString('A7')).value = TextCellValue('Total Pembelian Terpakai (Selesai)');
-    sheet.cell(CellIndex.indexByString('B7'))
-      ..value = TextCellValue(currencyFormat.format(double.tryParse(ringkasan.totalPemakaian.toString()) ?? 0))
-      ..cellStyle = CellStyle(bold: true);
-
-    sheet.cell(CellIndex.indexByString('A8')).value = TextCellValue('Sisa Saldo Kas Modal');
-    sheet.cell(CellIndex.indexByString('B8'))
-      ..value = TextCellValue(currencyFormat.format(double.tryParse(ringkasan.sisaSaldo.toString()) ?? 0))
+      ..value = _toNumericCell(ringkasan.totalTopup)
       ..cellStyle = CellStyle(
         bold: true,
+        horizontalAlign: HorizontalAlign.Right,
+        numberFormat: NumFormat.standard_3,
+      );
+
+    sheet.cell(CellIndex.indexByString('A7')).value =
+        TextCellValue('Total Pembelian Terpakai (Selesai, Rp)');
+    sheet.cell(CellIndex.indexByString('B7'))
+      ..value = _toNumericCell(ringkasan.totalPemakaian)
+      ..cellStyle = CellStyle(
+        bold: true,
+        horizontalAlign: HorizontalAlign.Right,
+        numberFormat: NumFormat.standard_3,
+      );
+
+    sheet.cell(CellIndex.indexByString('A8')).value =
+        TextCellValue('Sisa Saldo Kas Modal (Rp)');
+    sheet.cell(CellIndex.indexByString('B8'))
+      ..value = _toNumericCell(ringkasan.sisaSaldo)
+      ..cellStyle = CellStyle(
+        bold: true,
+        horizontalAlign: HorizontalAlign.Right,
+        numberFormat: NumFormat.standard_3,
         fontColorHex: ringkasan.isLowOrExhausted
             ? ExcelColor.fromHexString('#DA1E28')
             : ExcelColor.fromHexString('#198038'),
@@ -163,11 +192,12 @@ class LaporanSaldoExcelGenerator {
           ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Center);
 
         sheet.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: curRow))
-          ..value = TextCellValue(currencyFormat.format(double.tryParse(item.nominal.toString()) ?? 0))
-          ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Right);
+          ..value = _toNumericCell(item.nominal)
+          ..cellStyle = numCellStyle;
 
-        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow)).value =
-            TextCellValue(item.keterangan ?? '-');
+        sheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow))
+            .value = TextCellValue(item.keterangan ?? '-');
 
         curRow++;
       }
@@ -176,13 +206,15 @@ class LaporanSaldoExcelGenerator {
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: curRow))
         ..value = TextCellValue('TOTAL TOP UP PERIODE')
         ..cellStyle = totalStyle;
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: curRow)).cellStyle =
-          totalStyle;
+      sheet
+          .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: curRow))
+          .cellStyle = totalStyle;
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: curRow))
-        ..value = TextCellValue(currencyFormat.format(double.tryParse(sumTopupPeriod.toString()) ?? 0))
-        ..cellStyle = totalStyle;
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow)).cellStyle =
-          totalStyle;
+        ..value = _toNumericCell(sumTopupPeriod)
+        ..cellStyle = totalNumStyle;
+      sheet
+          .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow))
+          .cellStyle = totalStyle;
       curRow += 2;
     }
 
@@ -192,7 +224,13 @@ class LaporanSaldoExcelGenerator {
       ..cellStyle = subHeaderStyle;
     curRow++;
 
-    final pembelianHeaders = ['No', 'Tanggal', 'Kode Transaksi', 'Petani / Penjual', 'Total Nilai (Rp)'];
+    final pembelianHeaders = [
+      'No',
+      'Tanggal',
+      'Kode Transaksi',
+      'Petani / Penjual',
+      'Total Nilai (Rp)',
+    ];
     for (var col = 0; col < pembelianHeaders.length; col++) {
       final cell = sheet.cell(
         CellIndex.indexByColumnRow(columnIndex: col, rowIndex: curRow),
@@ -205,7 +243,8 @@ class LaporanSaldoExcelGenerator {
     var sumPembelianPeriod = Decimal.zero;
     if (pembelianItems.isEmpty) {
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: curRow))
-        ..value = TextCellValue('Tidak ada transaksi pembelian berstatus selesai pada periode ini.')
+        ..value = TextCellValue(
+            'Tidak ada transaksi pembelian berstatus selesai pada periode ini.')
         ..cellStyle = CellStyle(italic: true);
       curRow++;
     } else {
@@ -221,15 +260,17 @@ class LaporanSaldoExcelGenerator {
           ..value = TextCellValue(dateFormat.format(trx.tanggal))
           ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Center);
 
-        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: curRow)).value =
-            TextCellValue(trx.kodeTransaksi);
+        sheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: curRow))
+            .value = TextCellValue(trx.kodeTransaksi);
 
-        sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow)).value =
-            TextCellValue(trx.namaPenjual);
+        sheet
+            .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow))
+            .value = TextCellValue(trx.namaPenjual);
 
         sheet.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: curRow))
-          ..value = TextCellValue(currencyFormat.format(double.tryParse(trx.nominal.toString()) ?? 0))
-          ..cellStyle = CellStyle(horizontalAlign: HorizontalAlign.Right);
+          ..value = _toNumericCell(trx.nominal)
+          ..cellStyle = numCellStyle;
 
         curRow++;
       }
@@ -238,18 +279,20 @@ class LaporanSaldoExcelGenerator {
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: curRow))
         ..value = TextCellValue('TOTAL PEMBELIAN PERIODE')
         ..cellStyle = totalStyle;
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: curRow)).cellStyle =
-          totalStyle;
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: curRow)).cellStyle =
-          totalStyle;
-      sheet.cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow)).cellStyle =
-          totalStyle;
+      sheet
+          .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: curRow))
+          .cellStyle = totalStyle;
+      sheet
+          .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: curRow))
+          .cellStyle = totalStyle;
+      sheet
+          .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: curRow))
+          .cellStyle = totalStyle;
       sheet.cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: curRow))
-        ..value = TextCellValue(currencyFormat.format(double.tryParse(sumPembelianPeriod.toString()) ?? 0))
-        ..cellStyle = totalStyle;
+        ..value = _toNumericCell(sumPembelianPeriod)
+        ..cellStyle = totalNumStyle;
     }
 
-    // Set Column widths
     sheet.setColumnWidth(0, 8);
     sheet.setColumnWidth(1, 15);
     sheet.setColumnWidth(2, 22);

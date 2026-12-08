@@ -26,12 +26,15 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.x'
+          flutter-version: '3.41.x'
           channel: 'stable'
           cache: true
 
       - name: Get Dependencies
         run: flutter pub get
+
+      - name: Run Static Analysis
+        run: flutter analyze
 
       - name: Run Tests
         run: flutter test
@@ -55,7 +58,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.x'
+          flutter-version: '3.41.x'
           channel: 'stable'
           cache: true
 

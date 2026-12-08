@@ -183,7 +183,6 @@ class Transaksi {
       'status': status,
       'jenis_pembayaran': jenisPembayaran,
       'catatan': catatan,
-      'persentase_potongan': persentasePotongan.toString(),
       'created_by': createdBy,
     };
   }

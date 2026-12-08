@@ -624,201 +624,197 @@ class _SaldoPageState extends ConsumerState<SaldoPage> {
     final isLowOrExhausted = ringkasan.isLowOrExhausted;
     final periodLabel = _getPeriodLabel(filterState);
 
-    final cards = [
-      // KARTU 1: Sisa Saldo Kas Modal (Kumulatif Riil Saat Ini) (FR-10.2, FR-10.6)
-      Expanded(
-        flex: isMobile ? 0 : 4,
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: isLowOrExhausted ? const Color(0xFFFFF1F1) : Colors.white,
-            border: Border.all(
-              color: isLowOrExhausted ? AppColors.error : AppColors.primary,
-              width: 2,
-            ),
-            borderRadius: BorderRadius.circular(4),
-            boxShadow: [
-              BoxShadow(
-                color: (isLowOrExhausted ? AppColors.error : AppColors.primary)
-                    .withValues(alpha: 0.08),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
+    final cardSisaSaldo = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isLowOrExhausted ? const Color(0xFFFFF1F1) : Colors.white,
+        border: Border.all(
+          color: isLowOrExhausted ? AppColors.error : AppColors.primary,
+          width: 2,
+        ),
+        borderRadius: BorderRadius.circular(4),
+        boxShadow: [
+          BoxShadow(
+            color: (isLowOrExhausted ? AppColors.error : AppColors.primary)
+                .withValues(alpha: 0.08),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'SISA SALDO KAS MODAL',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.8,
-                      color: isLowOrExhausted
-                          ? AppColors.error
-                          : AppColors.primary,
-                    ),
-                  ),
-                  if (isLowOrExhausted)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.error,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                      child: const Text(
-                        'Saldo Menipis atau Habis',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    )
-                  else
-                    const Icon(Icons.account_balance_wallet,
-                        size: 20, color: AppColors.primary),
-                ],
-              ),
-              const SizedBox(height: 10),
               Text(
-                CurrencyFormatter.format(ringkasan.sisaSaldo),
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                  color: isLowOrExhausted ? AppColors.error : AppColors.ink,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isLowOrExhausted
-                    ? 'Perhatian: Dana modal kas telah mencapai batas menipis/habis.'
-                    : 'Sisa kas aktif saat ini tersedia di tangan/kasir.',
+                'SISA SALDO KAS MODAL',
                 style: TextStyle(
                   fontSize: 11,
-                  color: isLowOrExhausted
-                      ? AppColors.error
-                      : AppColors.inkMuted,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.8,
+                  color: isLowOrExhausted ? AppColors.error : AppColors.primary,
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-
-      if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 16),
-
-      // KARTU 2: Total Top Up Saldo (Mengikuti Filter Periode)
-      Expanded(
-        flex: isMobile ? 0 : 3,
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: AppColors.hairline),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Text(
-                    'TOTAL TOP UP SALDO',
+              if (isLowOrExhausted)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.error,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                  child: const Text(
+                    'Saldo Menipis atau Habis',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 10,
                       fontWeight: FontWeight.bold,
-                      letterSpacing: 0.6,
-                      color: AppColors.inkMuted,
+                      color: Colors.white,
                     ),
                   ),
-                  Icon(Icons.arrow_downward, size: 18, color: AppColors.success),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                CurrencyFormatter.format(ringkasan.effectiveTotalTopup),
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.success,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Periode: $periodLabel',
-                style: const TextStyle(fontSize: 11, color: AppColors.inkMuted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+                )
+              else
+                const Icon(Icons.account_balance_wallet,
+                    size: 20, color: AppColors.primary),
             ],
           ),
-        ),
-      ),
-
-      if (isMobile) const SizedBox(height: 12) else const SizedBox(width: 16),
-
-      // KARTU 3: Total Pemakaian Pembelian (Mengikuti Filter Periode)
-      Expanded(
-        flex: isMobile ? 0 : 3,
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: AppColors.hairline),
-            borderRadius: BorderRadius.circular(4),
+          const SizedBox(height: 10),
+          Text(
+            CurrencyFormatter.format(ringkasan.sisaSaldo),
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.5,
+              color: isLowOrExhausted ? AppColors.error : AppColors.ink,
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Text(
-                    'TOTAL PEMAKAIAN SALDO',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.6,
-                      color: AppColors.inkMuted,
-                    ),
-                  ),
-                  Icon(Icons.arrow_upward, size: 18, color: AppColors.error),
-                ],
-              ),
-              const SizedBox(height: 10),
+          const SizedBox(height: 4),
+          Text(
+            isLowOrExhausted
+                ? 'Perhatian: Dana modal kas telah mencapai batas menipis/habis.'
+                : 'Sisa kas aktif saat ini tersedia di tangan/kasir.',
+            style: TextStyle(
+              fontSize: 11,
+              color: isLowOrExhausted ? AppColors.error : AppColors.inkMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final cardTotalTopup = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColors.hairline),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: const [
               Text(
-                CurrencyFormatter.format(ringkasan.effectiveTotalPemakaian),
-                style: const TextStyle(
-                  fontSize: 20,
+                'TOTAL TOP UP SALDO',
+                style: TextStyle(
+                  fontSize: 11,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.error,
+                  letterSpacing: 0.6,
+                  color: AppColors.inkMuted,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Periode: $periodLabel',
-                style: const TextStyle(fontSize: 11, color: AppColors.inkMuted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              Icon(Icons.arrow_downward, size: 18, color: AppColors.success),
             ],
           ),
-        ),
+          const SizedBox(height: 10),
+          Text(
+            CurrencyFormatter.format(ringkasan.effectiveTotalTopup),
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.success,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Periode: $periodLabel',
+            style: const TextStyle(fontSize: 11, color: AppColors.inkMuted),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
-    ];
+    );
+
+    final cardTotalPemakaian = Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: AppColors.hairline),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: const [
+              Text(
+                'TOTAL PEMAKAIAN SALDO',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 0.6,
+                  color: AppColors.inkMuted,
+                ),
+              ),
+              Icon(Icons.arrow_upward, size: 18, color: AppColors.error),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            CurrencyFormatter.format(ringkasan.effectiveTotalPemakaian),
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: AppColors.error,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Periode: $periodLabel',
+            style: const TextStyle(fontSize: 11, color: AppColors.inkMuted),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
 
     if (isMobile) {
-      return Column(children: cards);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          cardSisaSaldo,
+          const SizedBox(height: 12),
+          cardTotalTopup,
+          const SizedBox(height: 12),
+          cardTotalPemakaian,
+        ],
+      );
     }
-    return Row(children: cards);
+
+    return Row(
+      children: [
+        Expanded(flex: 4, child: cardSisaSaldo),
+        const SizedBox(width: 16),
+        Expanded(flex: 3, child: cardTotalTopup),
+        const SizedBox(width: 16),
+        Expanded(flex: 3, child: cardTotalPemakaian),
+      ],
+    );
   }
 
   Widget _buildRiwayatMutasiSection(

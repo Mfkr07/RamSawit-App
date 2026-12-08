@@ -5,6 +5,7 @@ class PengeluaranFilterState {
   final DateTime? startDate;
   final DateTime? endDate;
   final int? selectedJenisId;
+  final String? metodePembayaran; // null/'semua' | 'tunai' | 'non_tunai'
   final String datePreset; // 'semua', 'hari_ini', '1_minggu', '2_minggu', '1_bulan', '3_bulan', '6_bulan', '1_tahun', 'kustom'
   final int page;
   final int pageSize;
@@ -13,6 +14,7 @@ class PengeluaranFilterState {
     this.startDate,
     this.endDate,
     this.selectedJenisId,
+    this.metodePembayaran,
     this.datePreset = 'semua',
     this.page = 1,
     this.pageSize = 20,
@@ -22,6 +24,9 @@ class PengeluaranFilterState {
     return startDate != null ||
         endDate != null ||
         (selectedJenisId != null && selectedJenisId! > 0) ||
+        (metodePembayaran != null &&
+            metodePembayaran!.isNotEmpty &&
+            metodePembayaran != 'semua') ||
         datePreset != 'semua';
   }
 
@@ -29,6 +34,11 @@ class PengeluaranFilterState {
     int count = 0;
     if (startDate != null || endDate != null || datePreset != 'semua') count++;
     if (selectedJenisId != null && selectedJenisId! > 0) count++;
+    if (metodePembayaran != null &&
+        metodePembayaran!.isNotEmpty &&
+        metodePembayaran != 'semua') {
+      count++;
+    }
     return count;
   }
 
@@ -39,6 +49,8 @@ class PengeluaranFilterState {
     bool clearEndDate = false,
     int? selectedJenisId,
     bool clearJenis = false,
+    String? metodePembayaran,
+    bool clearMetode = false,
     String? datePreset,
     int? page,
     int? pageSize,
@@ -48,6 +60,8 @@ class PengeluaranFilterState {
       endDate: clearEndDate ? null : (endDate ?? this.endDate),
       selectedJenisId:
           clearJenis ? null : (selectedJenisId ?? this.selectedJenisId),
+      metodePembayaran:
+          clearMetode ? null : (metodePembayaran ?? this.metodePembayaran),
       datePreset: datePreset ?? this.datePreset,
       page: page ?? this.page,
       pageSize: pageSize ?? this.pageSize,
@@ -154,6 +168,15 @@ class PengeluaranFilterNotifier extends StateNotifier<PengeluaranFilterState> {
     }
   }
 
+  /// Filter berdasarkan metode pembayaran ('semua' / 'tunai' / 'non_tunai')
+  void setMetodePembayaran(String? metode) {
+    if (metode == null || metode.isEmpty || metode == 'semua') {
+      state = state.copyWith(clearMetode: true, page: 1);
+    } else {
+      state = state.copyWith(metodePembayaran: metode, page: 1);
+    }
+  }
+
   void setPage(int page) {
     state = state.copyWith(page: page);
   }
@@ -164,6 +187,7 @@ class PengeluaranFilterNotifier extends StateNotifier<PengeluaranFilterState> {
 }
 
 final pengeluaranFilterProvider =
-    StateNotifierProvider<PengeluaranFilterNotifier, PengeluaranFilterState>((ref) {
+    StateNotifierProvider<PengeluaranFilterNotifier, PengeluaranFilterState>(
+        (ref) {
   return PengeluaranFilterNotifier();
 });

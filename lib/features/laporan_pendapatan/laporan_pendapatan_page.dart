@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../auth/auth_controller.dart';
 import '../dashboard/export/export_laporan_pendapatan_dialog.dart';
 import 'laporan_pendapatan_controller.dart';
 import 'laporan_pendapatan_state.dart';
@@ -14,6 +15,44 @@ class LaporanPendapatanPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(authControllerProvider).profile;
+    if (profile != null && !profile.isAdmin) {
+      return const Scaffold(
+        backgroundColor: AppColors.surface1,
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Card(
+              child: Padding(
+                padding: EdgeInsets.all(24.0),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.lock_outline, size: 42, color: AppColors.error),
+                    SizedBox(height: 12),
+                    Text(
+                      'Akses Ditolak',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    SizedBox(height: 6),
+                    Text(
+                      'Laporan Pendapatan hanya dapat diakses oleh Admin (Pemilik RAM).',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: AppColors.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final state = ref.watch(laporanPendapatanControllerProvider);
 
     return Scaffold(

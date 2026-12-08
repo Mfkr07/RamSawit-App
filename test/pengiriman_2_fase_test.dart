@@ -58,7 +58,7 @@ void main() {
       expect(insertMap['pabrik_id'], 'pabrik-1');
       expect(insertMap['plat_nomor'], 'BM 8899 AB');
       expect(insertMap['nama_sopir'], 'Pak Joko');
-      expect(insertMap['berat_dikirim_kg'] ?? insertMap['berat_kotor_kg'], 10500.0);
+      expect(insertMap['berat_dikirim_kg'] ?? insertMap['berat_kotor_kg'], '10500');
       expect(insertMap['status'], 'berangkat');
       expect(insertMap.containsKey('berat_ditolak_kg'), false);
       expect(insertMap.containsKey('harga_jual_per_kg'), false);

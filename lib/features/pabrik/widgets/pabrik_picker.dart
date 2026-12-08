@@ -3,8 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_list_tile.dart';
 import '../../../models/pabrik.dart';
-import '../pabrik_controller.dart';
 import '../pabrik_form_modal.dart';
+import '../pabrik_repository.dart';
+
+/// Provider khusus PabrikPicker agar tidak tercemar filter pencarian/nonaktif dari PabrikListPage.
+final pabrikPickerActiveListProvider =
+    FutureProvider.autoDispose<List<Pabrik>>((ref) async {
+  final repo = ref.watch(pabrikRepositoryProvider);
+  return repo.getPabrikList(includeInactive: false);
+});
 
 /// Komponen Reusable Picker / Autocomplete Pabrik (FR-8.1, FR-8.2, dan Bagian 11).
 /// Mendukung:
@@ -29,7 +36,7 @@ class PabrikPicker extends ConsumerStatefulWidget {
 }
 
 class _PabrikPickerState extends ConsumerState<PabrikPicker> {
-  Future<void> _openPickerModal() async {
+  Future<void> _openPickerModal(FormFieldState<Pabrik> formFieldState) async {
     if (!widget.enabled) return;
 
     final selected = await showDialog<Pabrik>(
@@ -39,6 +46,7 @@ class _PabrikPickerState extends ConsumerState<PabrikPicker> {
 
     if (selected != null) {
       widget.onChanged(selected);
+      formFieldState.didChange(selected);
     }
   }
 
@@ -53,7 +61,7 @@ class _PabrikPickerState extends ConsumerState<PabrikPicker> {
           children: [
             InkWell(
               key: const Key('pabrik_picker_trigger'),
-              onTap: _openPickerModal,
+              onTap: () => _openPickerModal(formFieldState),
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -165,13 +173,14 @@ class _PabrikSelectionDialogState
   Future<void> _handleTambahPabrikInline() async {
     final created = await PabrikFormModal.show(context);
     if (created != null && mounted) {
+      ref.invalidate(pabrikPickerActiveListProvider);
       Navigator.of(context).pop(created);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final pabrikAsync = ref.watch(pabrikListProvider);
+    final pabrikAsync = ref.watch(pabrikPickerActiveListProvider);
 
     return Dialog(
       backgroundColor: AppColors.canvas,

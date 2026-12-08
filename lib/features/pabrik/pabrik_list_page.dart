@@ -18,6 +18,15 @@ class _PabrikListPageState extends ConsumerState<PabrikListPage> {
   final _searchController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    final initialQuery = ref.read(pabrikFilterProvider).searchQuery;
+    if (initialQuery.isNotEmpty) {
+      _searchController.text = initialQuery;
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -186,7 +195,8 @@ class _PabrikListPageState extends ConsumerState<PabrikListPage> {
                   decoration: InputDecoration(
                     hintText: 'Cari pabrik (nama, alamat, kontak)...',
                     prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: _searchController.text.isNotEmpty
+                    suffixIcon: (filter.searchQuery.isNotEmpty ||
+                            _searchController.text.isNotEmpty)
                         ? IconButton(
                             icon: const Icon(Icons.clear, size: 18),
                             onPressed: () {
@@ -194,6 +204,7 @@ class _PabrikListPageState extends ConsumerState<PabrikListPage> {
                               ref
                                   .read(pabrikFilterProvider.notifier)
                                   .setSearchQuery('');
+                              setState(() {});
                             },
                           )
                         : null,

@@ -98,9 +98,9 @@ class TransaksiItem {
     return {
       'transaksi_id': transaksiId,
       'jenis_buah_id': jenisBuahId,
-      'harga_per_kg': hargaPerKg.toDouble(),
-      'berat_kotor_kg': beratKotorKg.toDouble(),
-      'persentase_potongan': persentasePotongan.toDouble(),
+      'harga_per_kg': hargaPerKg.toString(),
+      'berat_kotor_kg': beratKotorKg.toString(),
+      'persentase_potongan': persentasePotongan.toString(),
     };
   }
 

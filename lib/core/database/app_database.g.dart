@@ -74,10 +74,6 @@ class $LocalPenjualTable extends LocalPenjual
     'nama',
     aliasedName,
     false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 100,
-    ),
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
@@ -344,16 +340,16 @@ class $LocalPenjualTable extends LocalPenjual
 
 class LocalPenjualData extends DataClass
     implements Insertable<LocalPenjualData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
   final String nama;
@@ -842,10 +838,6 @@ class $LocalJenisBuahTable extends LocalJenisBuah
     'kode',
     aliasedName,
     false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 10,
-    ),
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
@@ -855,10 +847,6 @@ class $LocalJenisBuahTable extends LocalJenisBuah
     'nama',
     aliasedName,
     false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 50,
-    ),
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
@@ -1004,16 +992,16 @@ class $LocalJenisBuahTable extends LocalJenisBuah
 
 class LocalJenisBuahData extends DataClass
     implements Insertable<LocalJenisBuahData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final int id;
   final String kode;
@@ -1399,17 +1387,6 @@ class $LocalTransaksiTable extends LocalTransaksi
     requiredDuringInsert: false,
     defaultValue: const Constant('selesai'),
   );
-  static const VerificationMeta _alasanBatalMeta = const VerificationMeta(
-    'alasanBatal',
-  );
-  @override
-  late final GeneratedColumn<String> alasanBatal = GeneratedColumn<String>(
-    'alasan_batal',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
   static const VerificationMeta _jenisPembayaranMeta = const VerificationMeta(
     'jenisPembayaran',
   );
@@ -1428,6 +1405,17 @@ class $LocalTransaksiTable extends LocalTransaksi
   @override
   late final GeneratedColumn<String> catatan = GeneratedColumn<String>(
     'catatan',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _alasanPembatalanMeta = const VerificationMeta(
+    'alasanPembatalan',
+  );
+  @override
+  late final GeneratedColumn<String> alasanPembatalan = GeneratedColumn<String>(
+    'alasan_pembatalan',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -1479,9 +1467,9 @@ class $LocalTransaksiTable extends LocalTransaksi
     penjualId,
     tanggalTransaksi,
     status,
-    alasanBatal,
     jenisPembayaran,
     catatan,
+    alasanPembatalan,
     createdBy,
     createdAt,
     updatedAt,
@@ -1566,15 +1554,6 @@ class $LocalTransaksiTable extends LocalTransaksi
         status.isAcceptableOrUnknown(data['status']!, _statusMeta),
       );
     }
-    if (data.containsKey('alasan_batal')) {
-      context.handle(
-        _alasanBatalMeta,
-        alasanBatal.isAcceptableOrUnknown(
-          data['alasan_batal']!,
-          _alasanBatalMeta,
-        ),
-      );
-    }
     if (data.containsKey('jenis_pembayaran')) {
       context.handle(
         _jenisPembayaranMeta,
@@ -1588,6 +1567,15 @@ class $LocalTransaksiTable extends LocalTransaksi
       context.handle(
         _catatanMeta,
         catatan.isAcceptableOrUnknown(data['catatan']!, _catatanMeta),
+      );
+    }
+    if (data.containsKey('alasan_pembatalan')) {
+      context.handle(
+        _alasanPembatalanMeta,
+        alasanPembatalan.isAcceptableOrUnknown(
+          data['alasan_pembatalan']!,
+          _alasanPembatalanMeta,
+        ),
       );
     }
     if (data.containsKey('created_by')) {
@@ -1653,10 +1641,6 @@ class $LocalTransaksiTable extends LocalTransaksi
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
-      alasanBatal: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}alasan_batal'],
-      ),
       jenisPembayaran: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}jenis_pembayaran'],
@@ -1664,6 +1648,10 @@ class $LocalTransaksiTable extends LocalTransaksi
       catatan: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}catatan'],
+      ),
+      alasanPembatalan: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}alasan_pembatalan'],
       ),
       createdBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -1688,25 +1676,25 @@ class $LocalTransaksiTable extends LocalTransaksi
 
 class LocalTransaksiData extends DataClass
     implements Insertable<LocalTransaksiData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
   final String kodeTransaksi;
   final String penjualId;
   final DateTime tanggalTransaksi;
   final String status;
-  final String? alasanBatal;
   final String jenisPembayaran;
   final String? catatan;
+  final String? alasanPembatalan;
   final String? createdBy;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -1720,9 +1708,9 @@ class LocalTransaksiData extends DataClass
     required this.penjualId,
     required this.tanggalTransaksi,
     required this.status,
-    this.alasanBatal,
     required this.jenisPembayaran,
     this.catatan,
+    this.alasanPembatalan,
     this.createdBy,
     required this.createdAt,
     required this.updatedAt,
@@ -1743,12 +1731,12 @@ class LocalTransaksiData extends DataClass
     map['penjual_id'] = Variable<String>(penjualId);
     map['tanggal_transaksi'] = Variable<DateTime>(tanggalTransaksi);
     map['status'] = Variable<String>(status);
-    if (!nullToAbsent || alasanBatal != null) {
-      map['alasan_batal'] = Variable<String>(alasanBatal);
-    }
     map['jenis_pembayaran'] = Variable<String>(jenisPembayaran);
     if (!nullToAbsent || catatan != null) {
       map['catatan'] = Variable<String>(catatan);
+    }
+    if (!nullToAbsent || alasanPembatalan != null) {
+      map['alasan_pembatalan'] = Variable<String>(alasanPembatalan);
     }
     if (!nullToAbsent || createdBy != null) {
       map['created_by'] = Variable<String>(createdBy);
@@ -1773,13 +1761,13 @@ class LocalTransaksiData extends DataClass
       penjualId: Value(penjualId),
       tanggalTransaksi: Value(tanggalTransaksi),
       status: Value(status),
-      alasanBatal: alasanBatal == null && nullToAbsent
-          ? const Value.absent()
-          : Value(alasanBatal),
       jenisPembayaran: Value(jenisPembayaran),
       catatan: catatan == null && nullToAbsent
           ? const Value.absent()
           : Value(catatan),
+      alasanPembatalan: alasanPembatalan == null && nullToAbsent
+          ? const Value.absent()
+          : Value(alasanPembatalan),
       createdBy: createdBy == null && nullToAbsent
           ? const Value.absent()
           : Value(createdBy),
@@ -1803,9 +1791,9 @@ class LocalTransaksiData extends DataClass
       penjualId: serializer.fromJson<String>(json['penjualId']),
       tanggalTransaksi: serializer.fromJson<DateTime>(json['tanggalTransaksi']),
       status: serializer.fromJson<String>(json['status']),
-      alasanBatal: serializer.fromJson<String?>(json['alasanBatal']),
       jenisPembayaran: serializer.fromJson<String>(json['jenisPembayaran']),
       catatan: serializer.fromJson<String?>(json['catatan']),
+      alasanPembatalan: serializer.fromJson<String?>(json['alasanPembatalan']),
       createdBy: serializer.fromJson<String?>(json['createdBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -1824,9 +1812,9 @@ class LocalTransaksiData extends DataClass
       'penjualId': serializer.toJson<String>(penjualId),
       'tanggalTransaksi': serializer.toJson<DateTime>(tanggalTransaksi),
       'status': serializer.toJson<String>(status),
-      'alasanBatal': serializer.toJson<String?>(alasanBatal),
       'jenisPembayaran': serializer.toJson<String>(jenisPembayaran),
       'catatan': serializer.toJson<String?>(catatan),
+      'alasanPembatalan': serializer.toJson<String?>(alasanPembatalan),
       'createdBy': serializer.toJson<String?>(createdBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -1843,9 +1831,9 @@ class LocalTransaksiData extends DataClass
     String? penjualId,
     DateTime? tanggalTransaksi,
     String? status,
-    Value<String?> alasanBatal = const Value.absent(),
     String? jenisPembayaran,
     Value<String?> catatan = const Value.absent(),
+    Value<String?> alasanPembatalan = const Value.absent(),
     Value<String?> createdBy = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -1859,9 +1847,11 @@ class LocalTransaksiData extends DataClass
     penjualId: penjualId ?? this.penjualId,
     tanggalTransaksi: tanggalTransaksi ?? this.tanggalTransaksi,
     status: status ?? this.status,
-    alasanBatal: alasanBatal.present ? alasanBatal.value : this.alasanBatal,
     jenisPembayaran: jenisPembayaran ?? this.jenisPembayaran,
     catatan: catatan.present ? catatan.value : this.catatan,
+    alasanPembatalan: alasanPembatalan.present
+        ? alasanPembatalan.value
+        : this.alasanPembatalan,
     createdBy: createdBy.present ? createdBy.value : this.createdBy,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1883,13 +1873,13 @@ class LocalTransaksiData extends DataClass
           ? data.tanggalTransaksi.value
           : this.tanggalTransaksi,
       status: data.status.present ? data.status.value : this.status,
-      alasanBatal: data.alasanBatal.present
-          ? data.alasanBatal.value
-          : this.alasanBatal,
       jenisPembayaran: data.jenisPembayaran.present
           ? data.jenisPembayaran.value
           : this.jenisPembayaran,
       catatan: data.catatan.present ? data.catatan.value : this.catatan,
+      alasanPembatalan: data.alasanPembatalan.present
+          ? data.alasanPembatalan.value
+          : this.alasanPembatalan,
       createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -1908,9 +1898,9 @@ class LocalTransaksiData extends DataClass
           ..write('penjualId: $penjualId, ')
           ..write('tanggalTransaksi: $tanggalTransaksi, ')
           ..write('status: $status, ')
-          ..write('alasanBatal: $alasanBatal, ')
           ..write('jenisPembayaran: $jenisPembayaran, ')
           ..write('catatan: $catatan, ')
+          ..write('alasanPembatalan: $alasanPembatalan, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -1929,9 +1919,9 @@ class LocalTransaksiData extends DataClass
     penjualId,
     tanggalTransaksi,
     status,
-    alasanBatal,
     jenisPembayaran,
     catatan,
+    alasanPembatalan,
     createdBy,
     createdAt,
     updatedAt,
@@ -1949,9 +1939,9 @@ class LocalTransaksiData extends DataClass
           other.penjualId == this.penjualId &&
           other.tanggalTransaksi == this.tanggalTransaksi &&
           other.status == this.status &&
-          other.alasanBatal == this.alasanBatal &&
           other.jenisPembayaran == this.jenisPembayaran &&
           other.catatan == this.catatan &&
+          other.alasanPembatalan == this.alasanPembatalan &&
           other.createdBy == this.createdBy &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -1967,9 +1957,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
   final Value<String> penjualId;
   final Value<DateTime> tanggalTransaksi;
   final Value<String> status;
-  final Value<String?> alasanBatal;
   final Value<String> jenisPembayaran;
   final Value<String?> catatan;
+  final Value<String?> alasanPembatalan;
   final Value<String?> createdBy;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -1984,9 +1974,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
     this.penjualId = const Value.absent(),
     this.tanggalTransaksi = const Value.absent(),
     this.status = const Value.absent(),
-    this.alasanBatal = const Value.absent(),
     this.jenisPembayaran = const Value.absent(),
     this.catatan = const Value.absent(),
+    this.alasanPembatalan = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2002,9 +1992,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
     required String penjualId,
     required DateTime tanggalTransaksi,
     this.status = const Value.absent(),
-    this.alasanBatal = const Value.absent(),
     this.jenisPembayaran = const Value.absent(),
     this.catatan = const Value.absent(),
+    this.alasanPembatalan = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2023,9 +2013,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
     Expression<String>? penjualId,
     Expression<DateTime>? tanggalTransaksi,
     Expression<String>? status,
-    Expression<String>? alasanBatal,
     Expression<String>? jenisPembayaran,
     Expression<String>? catatan,
+    Expression<String>? alasanPembatalan,
     Expression<String>? createdBy,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -2041,9 +2031,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
       if (penjualId != null) 'penjual_id': penjualId,
       if (tanggalTransaksi != null) 'tanggal_transaksi': tanggalTransaksi,
       if (status != null) 'status': status,
-      if (alasanBatal != null) 'alasan_batal': alasanBatal,
       if (jenisPembayaran != null) 'jenis_pembayaran': jenisPembayaran,
       if (catatan != null) 'catatan': catatan,
+      if (alasanPembatalan != null) 'alasan_pembatalan': alasanPembatalan,
       if (createdBy != null) 'created_by': createdBy,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2061,9 +2051,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
     Value<String>? penjualId,
     Value<DateTime>? tanggalTransaksi,
     Value<String>? status,
-    Value<String?>? alasanBatal,
     Value<String>? jenisPembayaran,
     Value<String?>? catatan,
+    Value<String?>? alasanPembatalan,
     Value<String?>? createdBy,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -2079,9 +2069,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
       penjualId: penjualId ?? this.penjualId,
       tanggalTransaksi: tanggalTransaksi ?? this.tanggalTransaksi,
       status: status ?? this.status,
-      alasanBatal: alasanBatal ?? this.alasanBatal,
       jenisPembayaran: jenisPembayaran ?? this.jenisPembayaran,
       catatan: catatan ?? this.catatan,
+      alasanPembatalan: alasanPembatalan ?? this.alasanPembatalan,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2119,14 +2109,14 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
-    if (alasanBatal.present) {
-      map['alasan_batal'] = Variable<String>(alasanBatal.value);
-    }
     if (jenisPembayaran.present) {
       map['jenis_pembayaran'] = Variable<String>(jenisPembayaran.value);
     }
     if (catatan.present) {
       map['catatan'] = Variable<String>(catatan.value);
+    }
+    if (alasanPembatalan.present) {
+      map['alasan_pembatalan'] = Variable<String>(alasanPembatalan.value);
     }
     if (createdBy.present) {
       map['created_by'] = Variable<String>(createdBy.value);
@@ -2155,9 +2145,9 @@ class LocalTransaksiCompanion extends UpdateCompanion<LocalTransaksiData> {
           ..write('penjualId: $penjualId, ')
           ..write('tanggalTransaksi: $tanggalTransaksi, ')
           ..write('status: $status, ')
-          ..write('alasanBatal: $alasanBatal, ')
           ..write('jenisPembayaran: $jenisPembayaran, ')
           ..write('catatan: $catatan, ')
+          ..write('alasanPembatalan: $alasanPembatalan, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -2265,17 +2255,6 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _beratKgMeta = const VerificationMeta(
-    'beratKg',
-  );
-  @override
-  late final GeneratedColumn<String> beratKg = GeneratedColumn<String>(
-    'berat_kg',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
   static const VerificationMeta _beratKotorKgMeta = const VerificationMeta(
     'beratKotorKg',
   );
@@ -2283,31 +2262,44 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
   late final GeneratedColumn<String> beratKotorKg = GeneratedColumn<String>(
     'berat_kotor_kg',
     aliasedName,
-    true,
+    false,
     type: DriftSqlType.string,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
   );
-  static const VerificationMeta _persenPotonganMeta = const VerificationMeta(
-    'persenPotongan',
+  static const VerificationMeta _persentasePotonganMeta =
+      const VerificationMeta('persentasePotongan');
+  @override
+  late final GeneratedColumn<String> persentasePotongan =
+      GeneratedColumn<String>(
+        'persentase_potongan',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('0'),
+      );
+  static const VerificationMeta _beratBersihKgMeta = const VerificationMeta(
+    'beratBersihKg',
   );
   @override
-  late final GeneratedColumn<String> persenPotongan = GeneratedColumn<String>(
-    'persen_potongan',
+  late final GeneratedColumn<String> beratBersihKg = GeneratedColumn<String>(
+    'berat_bersih_kg',
     aliasedName,
-    true,
+    false,
     type: DriftSqlType.string,
-    requiredDuringInsert: false,
+    requiredDuringInsert: true,
   );
-  static const VerificationMeta _nilaiPotonganKgMeta = const VerificationMeta(
-    'nilaiPotonganKg',
+  static const VerificationMeta _nilaiPotonganRpMeta = const VerificationMeta(
+    'nilaiPotonganRp',
   );
   @override
-  late final GeneratedColumn<String> nilaiPotonganKg = GeneratedColumn<String>(
-    'nilai_potongan_kg',
+  late final GeneratedColumn<String> nilaiPotonganRp = GeneratedColumn<String>(
+    'nilai_potongan_rp',
     aliasedName,
-    true,
+    false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
+    defaultValue: const Constant('0'),
   );
   static const VerificationMeta _subtotalMeta = const VerificationMeta(
     'subtotal',
@@ -2342,10 +2334,10 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
     transaksiId,
     jenisBuahId,
     hargaPerKg,
-    beratKg,
     beratKotorKg,
-    persenPotongan,
-    nilaiPotonganKg,
+    persentasePotongan,
+    beratBersihKg,
+    nilaiPotonganRp,
     subtotal,
     createdAt,
   ];
@@ -2426,14 +2418,6 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
     } else if (isInserting) {
       context.missing(_hargaPerKgMeta);
     }
-    if (data.containsKey('berat_kg')) {
-      context.handle(
-        _beratKgMeta,
-        beratKg.isAcceptableOrUnknown(data['berat_kg']!, _beratKgMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_beratKgMeta);
-    }
     if (data.containsKey('berat_kotor_kg')) {
       context.handle(
         _beratKotorKgMeta,
@@ -2442,22 +2426,35 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
           _beratKotorKgMeta,
         ),
       );
+    } else if (isInserting) {
+      context.missing(_beratKotorKgMeta);
     }
-    if (data.containsKey('persen_potongan')) {
+    if (data.containsKey('persentase_potongan')) {
       context.handle(
-        _persenPotonganMeta,
-        persenPotongan.isAcceptableOrUnknown(
-          data['persen_potongan']!,
-          _persenPotonganMeta,
+        _persentasePotonganMeta,
+        persentasePotongan.isAcceptableOrUnknown(
+          data['persentase_potongan']!,
+          _persentasePotonganMeta,
         ),
       );
     }
-    if (data.containsKey('nilai_potongan_kg')) {
+    if (data.containsKey('berat_bersih_kg')) {
       context.handle(
-        _nilaiPotonganKgMeta,
-        nilaiPotonganKg.isAcceptableOrUnknown(
-          data['nilai_potongan_kg']!,
-          _nilaiPotonganKgMeta,
+        _beratBersihKgMeta,
+        beratBersihKg.isAcceptableOrUnknown(
+          data['berat_bersih_kg']!,
+          _beratBersihKgMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_beratBersihKgMeta);
+    }
+    if (data.containsKey('nilai_potongan_rp')) {
+      context.handle(
+        _nilaiPotonganRpMeta,
+        nilaiPotonganRp.isAcceptableOrUnknown(
+          data['nilai_potongan_rp']!,
+          _nilaiPotonganRpMeta,
         ),
       );
     }
@@ -2516,22 +2513,22 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
         DriftSqlType.string,
         data['${effectivePrefix}harga_per_kg'],
       )!,
-      beratKg: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}berat_kg'],
-      )!,
       beratKotorKg: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}berat_kotor_kg'],
-      ),
-      persenPotongan: attachedDatabase.typeMapping.read(
+      )!,
+      persentasePotongan: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}persen_potongan'],
-      ),
-      nilaiPotonganKg: attachedDatabase.typeMapping.read(
+        data['${effectivePrefix}persentase_potongan'],
+      )!,
+      beratBersihKg: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}nilai_potongan_kg'],
-      ),
+        data['${effectivePrefix}berat_bersih_kg'],
+      )!,
+      nilaiPotonganRp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nilai_potongan_rp'],
+      )!,
       subtotal: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}subtotal'],
@@ -2551,25 +2548,25 @@ class $LocalTransaksiItemTable extends LocalTransaksiItem
 
 class LocalTransaksiItemData extends DataClass
     implements Insertable<LocalTransaksiItemData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
   final String transaksiId;
   final int jenisBuahId;
   final String hargaPerKg;
-  final String beratKg;
-  final String? beratKotorKg;
-  final String? persenPotongan;
-  final String? nilaiPotonganKg;
+  final String beratKotorKg;
+  final String persentasePotongan;
+  final String beratBersihKg;
+  final String nilaiPotonganRp;
   final String subtotal;
   final DateTime createdAt;
   const LocalTransaksiItemData({
@@ -2581,10 +2578,10 @@ class LocalTransaksiItemData extends DataClass
     required this.transaksiId,
     required this.jenisBuahId,
     required this.hargaPerKg,
-    required this.beratKg,
-    this.beratKotorKg,
-    this.persenPotongan,
-    this.nilaiPotonganKg,
+    required this.beratKotorKg,
+    required this.persentasePotongan,
+    required this.beratBersihKg,
+    required this.nilaiPotonganRp,
     required this.subtotal,
     required this.createdAt,
   });
@@ -2603,16 +2600,10 @@ class LocalTransaksiItemData extends DataClass
     map['transaksi_id'] = Variable<String>(transaksiId);
     map['jenis_buah_id'] = Variable<int>(jenisBuahId);
     map['harga_per_kg'] = Variable<String>(hargaPerKg);
-    map['berat_kg'] = Variable<String>(beratKg);
-    if (!nullToAbsent || beratKotorKg != null) {
-      map['berat_kotor_kg'] = Variable<String>(beratKotorKg);
-    }
-    if (!nullToAbsent || persenPotongan != null) {
-      map['persen_potongan'] = Variable<String>(persenPotongan);
-    }
-    if (!nullToAbsent || nilaiPotonganKg != null) {
-      map['nilai_potongan_kg'] = Variable<String>(nilaiPotonganKg);
-    }
+    map['berat_kotor_kg'] = Variable<String>(beratKotorKg);
+    map['persentase_potongan'] = Variable<String>(persentasePotongan);
+    map['berat_bersih_kg'] = Variable<String>(beratBersihKg);
+    map['nilai_potongan_rp'] = Variable<String>(nilaiPotonganRp);
     map['subtotal'] = Variable<String>(subtotal);
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
@@ -2632,16 +2623,10 @@ class LocalTransaksiItemData extends DataClass
       transaksiId: Value(transaksiId),
       jenisBuahId: Value(jenisBuahId),
       hargaPerKg: Value(hargaPerKg),
-      beratKg: Value(beratKg),
-      beratKotorKg: beratKotorKg == null && nullToAbsent
-          ? const Value.absent()
-          : Value(beratKotorKg),
-      persenPotongan: persenPotongan == null && nullToAbsent
-          ? const Value.absent()
-          : Value(persenPotongan),
-      nilaiPotonganKg: nilaiPotonganKg == null && nullToAbsent
-          ? const Value.absent()
-          : Value(nilaiPotonganKg),
+      beratKotorKg: Value(beratKotorKg),
+      persentasePotongan: Value(persentasePotongan),
+      beratBersihKg: Value(beratBersihKg),
+      nilaiPotonganRp: Value(nilaiPotonganRp),
       subtotal: Value(subtotal),
       createdAt: Value(createdAt),
     );
@@ -2661,10 +2646,12 @@ class LocalTransaksiItemData extends DataClass
       transaksiId: serializer.fromJson<String>(json['transaksiId']),
       jenisBuahId: serializer.fromJson<int>(json['jenisBuahId']),
       hargaPerKg: serializer.fromJson<String>(json['hargaPerKg']),
-      beratKg: serializer.fromJson<String>(json['beratKg']),
-      beratKotorKg: serializer.fromJson<String?>(json['beratKotorKg']),
-      persenPotongan: serializer.fromJson<String?>(json['persenPotongan']),
-      nilaiPotonganKg: serializer.fromJson<String?>(json['nilaiPotonganKg']),
+      beratKotorKg: serializer.fromJson<String>(json['beratKotorKg']),
+      persentasePotongan: serializer.fromJson<String>(
+        json['persentasePotongan'],
+      ),
+      beratBersihKg: serializer.fromJson<String>(json['beratBersihKg']),
+      nilaiPotonganRp: serializer.fromJson<String>(json['nilaiPotonganRp']),
       subtotal: serializer.fromJson<String>(json['subtotal']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
@@ -2681,10 +2668,10 @@ class LocalTransaksiItemData extends DataClass
       'transaksiId': serializer.toJson<String>(transaksiId),
       'jenisBuahId': serializer.toJson<int>(jenisBuahId),
       'hargaPerKg': serializer.toJson<String>(hargaPerKg),
-      'beratKg': serializer.toJson<String>(beratKg),
-      'beratKotorKg': serializer.toJson<String?>(beratKotorKg),
-      'persenPotongan': serializer.toJson<String?>(persenPotongan),
-      'nilaiPotonganKg': serializer.toJson<String?>(nilaiPotonganKg),
+      'beratKotorKg': serializer.toJson<String>(beratKotorKg),
+      'persentasePotongan': serializer.toJson<String>(persentasePotongan),
+      'beratBersihKg': serializer.toJson<String>(beratBersihKg),
+      'nilaiPotonganRp': serializer.toJson<String>(nilaiPotonganRp),
       'subtotal': serializer.toJson<String>(subtotal),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
@@ -2699,10 +2686,10 @@ class LocalTransaksiItemData extends DataClass
     String? transaksiId,
     int? jenisBuahId,
     String? hargaPerKg,
-    String? beratKg,
-    Value<String?> beratKotorKg = const Value.absent(),
-    Value<String?> persenPotongan = const Value.absent(),
-    Value<String?> nilaiPotonganKg = const Value.absent(),
+    String? beratKotorKg,
+    String? persentasePotongan,
+    String? beratBersihKg,
+    String? nilaiPotonganRp,
     String? subtotal,
     DateTime? createdAt,
   }) => LocalTransaksiItemData(
@@ -2714,14 +2701,10 @@ class LocalTransaksiItemData extends DataClass
     transaksiId: transaksiId ?? this.transaksiId,
     jenisBuahId: jenisBuahId ?? this.jenisBuahId,
     hargaPerKg: hargaPerKg ?? this.hargaPerKg,
-    beratKg: beratKg ?? this.beratKg,
-    beratKotorKg: beratKotorKg.present ? beratKotorKg.value : this.beratKotorKg,
-    persenPotongan: persenPotongan.present
-        ? persenPotongan.value
-        : this.persenPotongan,
-    nilaiPotonganKg: nilaiPotonganKg.present
-        ? nilaiPotonganKg.value
-        : this.nilaiPotonganKg,
+    beratKotorKg: beratKotorKg ?? this.beratKotorKg,
+    persentasePotongan: persentasePotongan ?? this.persentasePotongan,
+    beratBersihKg: beratBersihKg ?? this.beratBersihKg,
+    nilaiPotonganRp: nilaiPotonganRp ?? this.nilaiPotonganRp,
     subtotal: subtotal ?? this.subtotal,
     createdAt: createdAt ?? this.createdAt,
   );
@@ -2743,16 +2726,18 @@ class LocalTransaksiItemData extends DataClass
       hargaPerKg: data.hargaPerKg.present
           ? data.hargaPerKg.value
           : this.hargaPerKg,
-      beratKg: data.beratKg.present ? data.beratKg.value : this.beratKg,
       beratKotorKg: data.beratKotorKg.present
           ? data.beratKotorKg.value
           : this.beratKotorKg,
-      persenPotongan: data.persenPotongan.present
-          ? data.persenPotongan.value
-          : this.persenPotongan,
-      nilaiPotonganKg: data.nilaiPotonganKg.present
-          ? data.nilaiPotonganKg.value
-          : this.nilaiPotonganKg,
+      persentasePotongan: data.persentasePotongan.present
+          ? data.persentasePotongan.value
+          : this.persentasePotongan,
+      beratBersihKg: data.beratBersihKg.present
+          ? data.beratBersihKg.value
+          : this.beratBersihKg,
+      nilaiPotonganRp: data.nilaiPotonganRp.present
+          ? data.nilaiPotonganRp.value
+          : this.nilaiPotonganRp,
       subtotal: data.subtotal.present ? data.subtotal.value : this.subtotal,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
@@ -2769,10 +2754,10 @@ class LocalTransaksiItemData extends DataClass
           ..write('transaksiId: $transaksiId, ')
           ..write('jenisBuahId: $jenisBuahId, ')
           ..write('hargaPerKg: $hargaPerKg, ')
-          ..write('beratKg: $beratKg, ')
           ..write('beratKotorKg: $beratKotorKg, ')
-          ..write('persenPotongan: $persenPotongan, ')
-          ..write('nilaiPotonganKg: $nilaiPotonganKg, ')
+          ..write('persentasePotongan: $persentasePotongan, ')
+          ..write('beratBersihKg: $beratBersihKg, ')
+          ..write('nilaiPotonganRp: $nilaiPotonganRp, ')
           ..write('subtotal: $subtotal, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
@@ -2789,10 +2774,10 @@ class LocalTransaksiItemData extends DataClass
     transaksiId,
     jenisBuahId,
     hargaPerKg,
-    beratKg,
     beratKotorKg,
-    persenPotongan,
-    nilaiPotonganKg,
+    persentasePotongan,
+    beratBersihKg,
+    nilaiPotonganRp,
     subtotal,
     createdAt,
   );
@@ -2808,10 +2793,10 @@ class LocalTransaksiItemData extends DataClass
           other.transaksiId == this.transaksiId &&
           other.jenisBuahId == this.jenisBuahId &&
           other.hargaPerKg == this.hargaPerKg &&
-          other.beratKg == this.beratKg &&
           other.beratKotorKg == this.beratKotorKg &&
-          other.persenPotongan == this.persenPotongan &&
-          other.nilaiPotonganKg == this.nilaiPotonganKg &&
+          other.persentasePotongan == this.persentasePotongan &&
+          other.beratBersihKg == this.beratBersihKg &&
+          other.nilaiPotonganRp == this.nilaiPotonganRp &&
           other.subtotal == this.subtotal &&
           other.createdAt == this.createdAt);
 }
@@ -2826,10 +2811,10 @@ class LocalTransaksiItemCompanion
   final Value<String> transaksiId;
   final Value<int> jenisBuahId;
   final Value<String> hargaPerKg;
-  final Value<String> beratKg;
-  final Value<String?> beratKotorKg;
-  final Value<String?> persenPotongan;
-  final Value<String?> nilaiPotonganKg;
+  final Value<String> beratKotorKg;
+  final Value<String> persentasePotongan;
+  final Value<String> beratBersihKg;
+  final Value<String> nilaiPotonganRp;
   final Value<String> subtotal;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
@@ -2842,10 +2827,10 @@ class LocalTransaksiItemCompanion
     this.transaksiId = const Value.absent(),
     this.jenisBuahId = const Value.absent(),
     this.hargaPerKg = const Value.absent(),
-    this.beratKg = const Value.absent(),
     this.beratKotorKg = const Value.absent(),
-    this.persenPotongan = const Value.absent(),
-    this.nilaiPotonganKg = const Value.absent(),
+    this.persentasePotongan = const Value.absent(),
+    this.beratBersihKg = const Value.absent(),
+    this.nilaiPotonganRp = const Value.absent(),
     this.subtotal = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2859,10 +2844,10 @@ class LocalTransaksiItemCompanion
     required String transaksiId,
     required int jenisBuahId,
     required String hargaPerKg,
-    required String beratKg,
-    this.beratKotorKg = const Value.absent(),
-    this.persenPotongan = const Value.absent(),
-    this.nilaiPotonganKg = const Value.absent(),
+    required String beratKotorKg,
+    this.persentasePotongan = const Value.absent(),
+    required String beratBersihKg,
+    this.nilaiPotonganRp = const Value.absent(),
     required String subtotal,
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2870,7 +2855,8 @@ class LocalTransaksiItemCompanion
        transaksiId = Value(transaksiId),
        jenisBuahId = Value(jenisBuahId),
        hargaPerKg = Value(hargaPerKg),
-       beratKg = Value(beratKg),
+       beratKotorKg = Value(beratKotorKg),
+       beratBersihKg = Value(beratBersihKg),
        subtotal = Value(subtotal);
   static Insertable<LocalTransaksiItemData> custom({
     Expression<bool>? isSynced,
@@ -2881,10 +2867,10 @@ class LocalTransaksiItemCompanion
     Expression<String>? transaksiId,
     Expression<int>? jenisBuahId,
     Expression<String>? hargaPerKg,
-    Expression<String>? beratKg,
     Expression<String>? beratKotorKg,
-    Expression<String>? persenPotongan,
-    Expression<String>? nilaiPotonganKg,
+    Expression<String>? persentasePotongan,
+    Expression<String>? beratBersihKg,
+    Expression<String>? nilaiPotonganRp,
     Expression<String>? subtotal,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
@@ -2898,10 +2884,10 @@ class LocalTransaksiItemCompanion
       if (transaksiId != null) 'transaksi_id': transaksiId,
       if (jenisBuahId != null) 'jenis_buah_id': jenisBuahId,
       if (hargaPerKg != null) 'harga_per_kg': hargaPerKg,
-      if (beratKg != null) 'berat_kg': beratKg,
       if (beratKotorKg != null) 'berat_kotor_kg': beratKotorKg,
-      if (persenPotongan != null) 'persen_potongan': persenPotongan,
-      if (nilaiPotonganKg != null) 'nilai_potongan_kg': nilaiPotonganKg,
+      if (persentasePotongan != null) 'persentase_potongan': persentasePotongan,
+      if (beratBersihKg != null) 'berat_bersih_kg': beratBersihKg,
+      if (nilaiPotonganRp != null) 'nilai_potongan_rp': nilaiPotonganRp,
       if (subtotal != null) 'subtotal': subtotal,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
@@ -2917,10 +2903,10 @@ class LocalTransaksiItemCompanion
     Value<String>? transaksiId,
     Value<int>? jenisBuahId,
     Value<String>? hargaPerKg,
-    Value<String>? beratKg,
-    Value<String?>? beratKotorKg,
-    Value<String?>? persenPotongan,
-    Value<String?>? nilaiPotonganKg,
+    Value<String>? beratKotorKg,
+    Value<String>? persentasePotongan,
+    Value<String>? beratBersihKg,
+    Value<String>? nilaiPotonganRp,
     Value<String>? subtotal,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
@@ -2934,10 +2920,10 @@ class LocalTransaksiItemCompanion
       transaksiId: transaksiId ?? this.transaksiId,
       jenisBuahId: jenisBuahId ?? this.jenisBuahId,
       hargaPerKg: hargaPerKg ?? this.hargaPerKg,
-      beratKg: beratKg ?? this.beratKg,
       beratKotorKg: beratKotorKg ?? this.beratKotorKg,
-      persenPotongan: persenPotongan ?? this.persenPotongan,
-      nilaiPotonganKg: nilaiPotonganKg ?? this.nilaiPotonganKg,
+      persentasePotongan: persentasePotongan ?? this.persentasePotongan,
+      beratBersihKg: beratBersihKg ?? this.beratBersihKg,
+      nilaiPotonganRp: nilaiPotonganRp ?? this.nilaiPotonganRp,
       subtotal: subtotal ?? this.subtotal,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
@@ -2971,17 +2957,17 @@ class LocalTransaksiItemCompanion
     if (hargaPerKg.present) {
       map['harga_per_kg'] = Variable<String>(hargaPerKg.value);
     }
-    if (beratKg.present) {
-      map['berat_kg'] = Variable<String>(beratKg.value);
-    }
     if (beratKotorKg.present) {
       map['berat_kotor_kg'] = Variable<String>(beratKotorKg.value);
     }
-    if (persenPotongan.present) {
-      map['persen_potongan'] = Variable<String>(persenPotongan.value);
+    if (persentasePotongan.present) {
+      map['persentase_potongan'] = Variable<String>(persentasePotongan.value);
     }
-    if (nilaiPotonganKg.present) {
-      map['nilai_potongan_kg'] = Variable<String>(nilaiPotonganKg.value);
+    if (beratBersihKg.present) {
+      map['berat_bersih_kg'] = Variable<String>(beratBersihKg.value);
+    }
+    if (nilaiPotonganRp.present) {
+      map['nilai_potongan_rp'] = Variable<String>(nilaiPotonganRp.value);
     }
     if (subtotal.present) {
       map['subtotal'] = Variable<String>(subtotal.value);
@@ -3006,10 +2992,10 @@ class LocalTransaksiItemCompanion
           ..write('transaksiId: $transaksiId, ')
           ..write('jenisBuahId: $jenisBuahId, ')
           ..write('hargaPerKg: $hargaPerKg, ')
-          ..write('beratKg: $beratKg, ')
           ..write('beratKotorKg: $beratKotorKg, ')
-          ..write('persenPotongan: $persenPotongan, ')
-          ..write('nilaiPotonganKg: $nilaiPotonganKg, ')
+          ..write('persentasePotongan: $persentasePotongan, ')
+          ..write('beratBersihKg: $beratBersihKg, ')
+          ..write('nilaiPotonganRp: $nilaiPotonganRp, ')
           ..write('subtotal: $subtotal, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
@@ -3089,17 +3075,13 @@ class $LocalPabrikTable extends LocalPabrik
     'nama',
     aliasedName,
     false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 100,
-    ),
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _lokasiMeta = const VerificationMeta('lokasi');
+  static const VerificationMeta _alamatMeta = const VerificationMeta('alamat');
   @override
-  late final GeneratedColumn<String> lokasi = GeneratedColumn<String>(
-    'lokasi',
+  late final GeneratedColumn<String> alamat = GeneratedColumn<String>(
+    'alamat',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -3128,6 +3110,17 @@ class $LocalPabrikTable extends LocalPabrik
       'CHECK ("is_active" IN (0, 1))',
     ),
     defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _createdByMeta = const VerificationMeta(
+    'createdBy',
+  );
+  @override
+  late final GeneratedColumn<String> createdBy = GeneratedColumn<String>(
+    'created_by',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
@@ -3161,9 +3154,10 @@ class $LocalPabrikTable extends LocalPabrik
     deletedAt,
     id,
     nama,
-    lokasi,
+    alamat,
     kontak,
     isActive,
+    createdBy,
     createdAt,
     updatedAt,
   ];
@@ -3219,10 +3213,10 @@ class $LocalPabrikTable extends LocalPabrik
     } else if (isInserting) {
       context.missing(_namaMeta);
     }
-    if (data.containsKey('lokasi')) {
+    if (data.containsKey('alamat')) {
       context.handle(
-        _lokasiMeta,
-        lokasi.isAcceptableOrUnknown(data['lokasi']!, _lokasiMeta),
+        _alamatMeta,
+        alamat.isAcceptableOrUnknown(data['alamat']!, _alamatMeta),
       );
     }
     if (data.containsKey('kontak')) {
@@ -3235,6 +3229,12 @@ class $LocalPabrikTable extends LocalPabrik
       context.handle(
         _isActiveMeta,
         isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta),
+      );
+    }
+    if (data.containsKey('created_by')) {
+      context.handle(
+        _createdByMeta,
+        createdBy.isAcceptableOrUnknown(data['created_by']!, _createdByMeta),
       );
     }
     if (data.containsKey('created_at')) {
@@ -3282,9 +3282,9 @@ class $LocalPabrikTable extends LocalPabrik
         DriftSqlType.string,
         data['${effectivePrefix}nama'],
       )!,
-      lokasi: attachedDatabase.typeMapping.read(
+      alamat: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}lokasi'],
+        data['${effectivePrefix}alamat'],
       ),
       kontak: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -3294,6 +3294,10 @@ class $LocalPabrikTable extends LocalPabrik
         DriftSqlType.bool,
         data['${effectivePrefix}is_active'],
       )!,
+      createdBy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_by'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -3312,22 +3316,23 @@ class $LocalPabrikTable extends LocalPabrik
 }
 
 class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
   final String nama;
-  final String? lokasi;
+  final String? alamat;
   final String? kontak;
   final bool isActive;
+  final String? createdBy;
   final DateTime createdAt;
   final DateTime updatedAt;
   const LocalPabrikData({
@@ -3337,9 +3342,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
     this.deletedAt,
     required this.id,
     required this.nama,
-    this.lokasi,
+    this.alamat,
     this.kontak,
     required this.isActive,
+    this.createdBy,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -3356,13 +3362,16 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
     }
     map['id'] = Variable<String>(id);
     map['nama'] = Variable<String>(nama);
-    if (!nullToAbsent || lokasi != null) {
-      map['lokasi'] = Variable<String>(lokasi);
+    if (!nullToAbsent || alamat != null) {
+      map['alamat'] = Variable<String>(alamat);
     }
     if (!nullToAbsent || kontak != null) {
       map['kontak'] = Variable<String>(kontak);
     }
     map['is_active'] = Variable<bool>(isActive);
+    if (!nullToAbsent || createdBy != null) {
+      map['created_by'] = Variable<String>(createdBy);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -3380,13 +3389,16 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
           : Value(deletedAt),
       id: Value(id),
       nama: Value(nama),
-      lokasi: lokasi == null && nullToAbsent
+      alamat: alamat == null && nullToAbsent
           ? const Value.absent()
-          : Value(lokasi),
+          : Value(alamat),
       kontak: kontak == null && nullToAbsent
           ? const Value.absent()
           : Value(kontak),
       isActive: Value(isActive),
+      createdBy: createdBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(createdBy),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -3404,9 +3416,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       id: serializer.fromJson<String>(json['id']),
       nama: serializer.fromJson<String>(json['nama']),
-      lokasi: serializer.fromJson<String?>(json['lokasi']),
+      alamat: serializer.fromJson<String?>(json['alamat']),
       kontak: serializer.fromJson<String?>(json['kontak']),
       isActive: serializer.fromJson<bool>(json['isActive']),
+      createdBy: serializer.fromJson<String?>(json['createdBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -3421,9 +3434,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'id': serializer.toJson<String>(id),
       'nama': serializer.toJson<String>(nama),
-      'lokasi': serializer.toJson<String?>(lokasi),
+      'alamat': serializer.toJson<String?>(alamat),
       'kontak': serializer.toJson<String?>(kontak),
       'isActive': serializer.toJson<bool>(isActive),
+      'createdBy': serializer.toJson<String?>(createdBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -3436,9 +3450,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
     Value<DateTime?> deletedAt = const Value.absent(),
     String? id,
     String? nama,
-    Value<String?> lokasi = const Value.absent(),
+    Value<String?> alamat = const Value.absent(),
     Value<String?> kontak = const Value.absent(),
     bool? isActive,
+    Value<String?> createdBy = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => LocalPabrikData(
@@ -3448,9 +3463,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
     id: id ?? this.id,
     nama: nama ?? this.nama,
-    lokasi: lokasi.present ? lokasi.value : this.lokasi,
+    alamat: alamat.present ? alamat.value : this.alamat,
     kontak: kontak.present ? kontak.value : this.kontak,
     isActive: isActive ?? this.isActive,
+    createdBy: createdBy.present ? createdBy.value : this.createdBy,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -3464,9 +3480,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
       id: data.id.present ? data.id.value : this.id,
       nama: data.nama.present ? data.nama.value : this.nama,
-      lokasi: data.lokasi.present ? data.lokasi.value : this.lokasi,
+      alamat: data.alamat.present ? data.alamat.value : this.alamat,
       kontak: data.kontak.present ? data.kontak.value : this.kontak,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
+      createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -3481,9 +3498,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
           ..write('nama: $nama, ')
-          ..write('lokasi: $lokasi, ')
+          ..write('alamat: $alamat, ')
           ..write('kontak: $kontak, ')
           ..write('isActive: $isActive, ')
+          ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3498,9 +3516,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
     deletedAt,
     id,
     nama,
-    lokasi,
+    alamat,
     kontak,
     isActive,
+    createdBy,
     createdAt,
     updatedAt,
   );
@@ -3514,9 +3533,10 @@ class LocalPabrikData extends DataClass implements Insertable<LocalPabrikData> {
           other.deletedAt == this.deletedAt &&
           other.id == this.id &&
           other.nama == this.nama &&
-          other.lokasi == this.lokasi &&
+          other.alamat == this.alamat &&
           other.kontak == this.kontak &&
           other.isActive == this.isActive &&
+          other.createdBy == this.createdBy &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -3528,9 +3548,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
   final Value<DateTime?> deletedAt;
   final Value<String> id;
   final Value<String> nama;
-  final Value<String?> lokasi;
+  final Value<String?> alamat;
   final Value<String?> kontak;
   final Value<bool> isActive;
+  final Value<String?> createdBy;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -3541,9 +3562,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
     this.deletedAt = const Value.absent(),
     this.id = const Value.absent(),
     this.nama = const Value.absent(),
-    this.lokasi = const Value.absent(),
+    this.alamat = const Value.absent(),
     this.kontak = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3555,9 +3577,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
     this.deletedAt = const Value.absent(),
     required String id,
     required String nama,
-    this.lokasi = const Value.absent(),
+    this.alamat = const Value.absent(),
     this.kontak = const Value.absent(),
     this.isActive = const Value.absent(),
+    this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3570,9 +3593,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
     Expression<DateTime>? deletedAt,
     Expression<String>? id,
     Expression<String>? nama,
-    Expression<String>? lokasi,
+    Expression<String>? alamat,
     Expression<String>? kontak,
     Expression<bool>? isActive,
+    Expression<String>? createdBy,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -3584,9 +3608,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (id != null) 'id': id,
       if (nama != null) 'nama': nama,
-      if (lokasi != null) 'lokasi': lokasi,
+      if (alamat != null) 'alamat': alamat,
       if (kontak != null) 'kontak': kontak,
       if (isActive != null) 'is_active': isActive,
+      if (createdBy != null) 'created_by': createdBy,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3600,9 +3625,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
     Value<DateTime?>? deletedAt,
     Value<String>? id,
     Value<String>? nama,
-    Value<String?>? lokasi,
+    Value<String?>? alamat,
     Value<String?>? kontak,
     Value<bool>? isActive,
+    Value<String?>? createdBy,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -3614,9 +3640,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
       deletedAt: deletedAt ?? this.deletedAt,
       id: id ?? this.id,
       nama: nama ?? this.nama,
-      lokasi: lokasi ?? this.lokasi,
+      alamat: alamat ?? this.alamat,
       kontak: kontak ?? this.kontak,
       isActive: isActive ?? this.isActive,
+      createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -3644,14 +3671,17 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
     if (nama.present) {
       map['nama'] = Variable<String>(nama.value);
     }
-    if (lokasi.present) {
-      map['lokasi'] = Variable<String>(lokasi.value);
+    if (alamat.present) {
+      map['alamat'] = Variable<String>(alamat.value);
     }
     if (kontak.present) {
       map['kontak'] = Variable<String>(kontak.value);
     }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
+    }
+    if (createdBy.present) {
+      map['created_by'] = Variable<String>(createdBy.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -3674,9 +3704,10 @@ class LocalPabrikCompanion extends UpdateCompanion<LocalPabrikData> {
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
           ..write('nama: $nama, ')
-          ..write('lokasi: $lokasi, ')
+          ..write('alamat: $alamat, ')
           ..write('kontak: $kontak, ')
           ..write('isActive: $isActive, ')
+          ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -3750,10 +3781,12 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _noSpbMeta = const VerificationMeta('noSpb');
+  static const VerificationMeta _kodePengirimanMeta = const VerificationMeta(
+    'kodePengiriman',
+  );
   @override
-  late final GeneratedColumn<String> noSpb = GeneratedColumn<String>(
-    'no_spb',
+  late final GeneratedColumn<String> kodePengiriman = GeneratedColumn<String>(
+    'kode_pengiriman',
     aliasedName,
     false,
     type: DriftSqlType.string,
@@ -3771,6 +3804,28 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _platNomorMeta = const VerificationMeta(
+    'platNomor',
+  );
+  @override
+  late final GeneratedColumn<String> platNomor = GeneratedColumn<String>(
+    'plat_nomor',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _namaSopirMeta = const VerificationMeta(
+    'namaSopir',
+  );
+  @override
+  late final GeneratedColumn<String> namaSopir = GeneratedColumn<String>(
+    'nama_sopir',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _tanggalKirimMeta = const VerificationMeta(
     'tanggalKirim',
   );
@@ -3782,27 +3837,149 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _noKendaraanMeta = const VerificationMeta(
-    'noKendaraan',
+  static const VerificationMeta _beratDikirimKgMeta = const VerificationMeta(
+    'beratDikirimKg',
   );
   @override
-  late final GeneratedColumn<String> noKendaraan = GeneratedColumn<String>(
-    'no_kendaraan',
+  late final GeneratedColumn<String> beratDikirimKg = GeneratedColumn<String>(
+    'berat_dikirim_kg',
     aliasedName,
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _namaSupirMeta = const VerificationMeta(
-    'namaSupir',
+  static const VerificationMeta _beratSampaiKgMeta = const VerificationMeta(
+    'beratSampaiKg',
   );
   @override
-  late final GeneratedColumn<String> namaSupir = GeneratedColumn<String>(
-    'nama_supir',
+  late final GeneratedColumn<String> beratSampaiKg = GeneratedColumn<String>(
+    'berat_sampai_kg',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _beratDitolakKgMeta = const VerificationMeta(
+    'beratDitolakKg',
+  );
+  @override
+  late final GeneratedColumn<String> beratDitolakKg = GeneratedColumn<String>(
+    'berat_ditolak_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _persentasePotonganPabrikMeta =
+      const VerificationMeta('persentasePotonganPabrik');
+  @override
+  late final GeneratedColumn<String> persentasePotonganPabrik =
+      GeneratedColumn<String>(
+        'persentase_potongan_pabrik',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _hargaJualPerKgMeta = const VerificationMeta(
+    'hargaJualPerKg',
+  );
+  @override
+  late final GeneratedColumn<String> hargaJualPerKg = GeneratedColumn<String>(
+    'harga_jual_per_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _potonganLainnyaRpMeta = const VerificationMeta(
+    'potonganLainnyaRp',
+  );
+  @override
+  late final GeneratedColumn<String> potonganLainnyaRp =
+      GeneratedColumn<String>(
+        'potongan_lainnya_rp',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _potonganSortasiPerKgMeta =
+      const VerificationMeta('potonganSortasiPerKg');
+  @override
+  late final GeneratedColumn<String> potonganSortasiPerKg =
+      GeneratedColumn<String>(
+        'potongan_sortasi_per_kg',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _beratDiterimaKgMeta = const VerificationMeta(
+    'beratDiterimaKg',
+  );
+  @override
+  late final GeneratedColumn<String> beratDiterimaKg = GeneratedColumn<String>(
+    'berat_diterima_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _beratBersihKgMeta = const VerificationMeta(
+    'beratBersihKg',
+  );
+  @override
+  late final GeneratedColumn<String> beratBersihKg = GeneratedColumn<String>(
+    'berat_bersih_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _susutBuahKgMeta = const VerificationMeta(
+    'susutBuahKg',
+  );
+  @override
+  late final GeneratedColumn<String> susutBuahKg = GeneratedColumn<String>(
+    'susut_buah_kg',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nilaiPotonganRpMeta = const VerificationMeta(
+    'nilaiPotonganRp',
+  );
+  @override
+  late final GeneratedColumn<String> nilaiPotonganRp = GeneratedColumn<String>(
+    'nilai_potongan_rp',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nilaiPotonganSortasiRpMeta =
+      const VerificationMeta('nilaiPotonganSortasiRp');
+  @override
+  late final GeneratedColumn<String> nilaiPotonganSortasiRp =
+      GeneratedColumn<String>(
+        'nilai_potongan_sortasi_rp',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _totalNilaiJualMeta = const VerificationMeta(
+    'totalNilaiJual',
+  );
+  @override
+  late final GeneratedColumn<String> totalNilaiJual = GeneratedColumn<String>(
+    'total_nilai_jual',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
@@ -3812,108 +3989,19 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultValue: const Constant('dalam_perjalanan'),
+    defaultValue: const Constant('berangkat'),
   );
-  static const VerificationMeta _beratKirimKgMeta = const VerificationMeta(
-    'beratKirimKg',
-  );
-  @override
-  late final GeneratedColumn<String> beratKirimKg = GeneratedColumn<String>(
-    'berat_kirim_kg',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _beratTimbangPabrikKgMeta =
-      const VerificationMeta('beratTimbangPabrikKg');
-  @override
-  late final GeneratedColumn<String> beratTimbangPabrikKg =
-      GeneratedColumn<String>(
-        'berat_timbang_pabrik_kg',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _toleransiSusutPersenMeta =
-      const VerificationMeta('toleransiSusutPersen');
-  @override
-  late final GeneratedColumn<String> toleransiSusutPersen =
-      GeneratedColumn<String>(
-        'toleransi_susut_persen',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _hargaPerKgMeta = const VerificationMeta(
-    'hargaPerKg',
+  static const VerificationMeta _catatanMeta = const VerificationMeta(
+    'catatan',
   );
   @override
-  late final GeneratedColumn<String> hargaPerKg = GeneratedColumn<String>(
-    'harga_per_kg',
+  late final GeneratedColumn<String> catatan = GeneratedColumn<String>(
+    'catatan',
     aliasedName,
     true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _potonganSortasiPersenMeta =
-      const VerificationMeta('potonganSortasiPersen');
-  @override
-  late final GeneratedColumn<String> potonganSortasiPersen =
-      GeneratedColumn<String>(
-        'potongan_sortasi_persen',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _potonganSortasiKgMeta = const VerificationMeta(
-    'potonganSortasiKg',
-  );
-  @override
-  late final GeneratedColumn<String> potonganSortasiKg =
-      GeneratedColumn<String>(
-        'potongan_sortasi_kg',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _potonganLainnyaNominalMeta =
-      const VerificationMeta('potonganLainnyaNominal');
-  @override
-  late final GeneratedColumn<String> potonganLainnyaNominal =
-      GeneratedColumn<String>(
-        'potongan_lainnya_nominal',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _catatanPotonganLainnyaMeta =
-      const VerificationMeta('catatanPotonganLainnya');
-  @override
-  late final GeneratedColumn<String> catatanPotonganLainnya =
-      GeneratedColumn<String>(
-        'catatan_potongan_lainnya',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
-  static const VerificationMeta _totalNilaiPenjualanMeta =
-      const VerificationMeta('totalNilaiPenjualan');
-  @override
-  late final GeneratedColumn<String> totalNilaiPenjualan =
-      GeneratedColumn<String>(
-        'total_nilai_penjualan',
-        aliasedName,
-        true,
-        type: DriftSqlType.string,
-        requiredDuringInsert: false,
-      );
   static const VerificationMeta _createdByMeta = const VerificationMeta(
     'createdBy',
   );
@@ -3956,21 +4044,26 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     localUpdatedAt,
     deletedAt,
     id,
-    noSpb,
+    kodePengiriman,
     pabrikId,
+    platNomor,
+    namaSopir,
     tanggalKirim,
-    noKendaraan,
-    namaSupir,
+    beratDikirimKg,
+    beratSampaiKg,
+    beratDitolakKg,
+    persentasePotonganPabrik,
+    hargaJualPerKg,
+    potonganLainnyaRp,
+    potonganSortasiPerKg,
+    beratDiterimaKg,
+    beratBersihKg,
+    susutBuahKg,
+    nilaiPotonganRp,
+    nilaiPotonganSortasiRp,
+    totalNilaiJual,
     status,
-    beratKirimKg,
-    beratTimbangPabrikKg,
-    toleransiSusutPersen,
-    hargaPerKg,
-    potonganSortasiPersen,
-    potonganSortasiKg,
-    potonganLainnyaNominal,
-    catatanPotonganLainnya,
-    totalNilaiPenjualan,
+    catatan,
     createdBy,
     createdAt,
     updatedAt,
@@ -4019,13 +4112,16 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     } else if (isInserting) {
       context.missing(_idMeta);
     }
-    if (data.containsKey('no_spb')) {
+    if (data.containsKey('kode_pengiriman')) {
       context.handle(
-        _noSpbMeta,
-        noSpb.isAcceptableOrUnknown(data['no_spb']!, _noSpbMeta),
+        _kodePengirimanMeta,
+        kodePengiriman.isAcceptableOrUnknown(
+          data['kode_pengiriman']!,
+          _kodePengirimanMeta,
+        ),
       );
     } else if (isInserting) {
-      context.missing(_noSpbMeta);
+      context.missing(_kodePengirimanMeta);
     }
     if (data.containsKey('pabrik_id')) {
       context.handle(
@@ -4034,6 +4130,22 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
       );
     } else if (isInserting) {
       context.missing(_pabrikIdMeta);
+    }
+    if (data.containsKey('plat_nomor')) {
+      context.handle(
+        _platNomorMeta,
+        platNomor.isAcceptableOrUnknown(data['plat_nomor']!, _platNomorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_platNomorMeta);
+    }
+    if (data.containsKey('nama_sopir')) {
+      context.handle(
+        _namaSopirMeta,
+        namaSopir.isAcceptableOrUnknown(data['nama_sopir']!, _namaSopirMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_namaSopirMeta);
     }
     if (data.containsKey('tanggal_kirim')) {
       context.handle(
@@ -4046,24 +4158,124 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
     } else if (isInserting) {
       context.missing(_tanggalKirimMeta);
     }
-    if (data.containsKey('no_kendaraan')) {
+    if (data.containsKey('berat_dikirim_kg')) {
       context.handle(
-        _noKendaraanMeta,
-        noKendaraan.isAcceptableOrUnknown(
-          data['no_kendaraan']!,
-          _noKendaraanMeta,
+        _beratDikirimKgMeta,
+        beratDikirimKg.isAcceptableOrUnknown(
+          data['berat_dikirim_kg']!,
+          _beratDikirimKgMeta,
         ),
       );
     } else if (isInserting) {
-      context.missing(_noKendaraanMeta);
+      context.missing(_beratDikirimKgMeta);
     }
-    if (data.containsKey('nama_supir')) {
+    if (data.containsKey('berat_sampai_kg')) {
       context.handle(
-        _namaSupirMeta,
-        namaSupir.isAcceptableOrUnknown(data['nama_supir']!, _namaSupirMeta),
+        _beratSampaiKgMeta,
+        beratSampaiKg.isAcceptableOrUnknown(
+          data['berat_sampai_kg']!,
+          _beratSampaiKgMeta,
+        ),
       );
-    } else if (isInserting) {
-      context.missing(_namaSupirMeta);
+    }
+    if (data.containsKey('berat_ditolak_kg')) {
+      context.handle(
+        _beratDitolakKgMeta,
+        beratDitolakKg.isAcceptableOrUnknown(
+          data['berat_ditolak_kg']!,
+          _beratDitolakKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('persentase_potongan_pabrik')) {
+      context.handle(
+        _persentasePotonganPabrikMeta,
+        persentasePotonganPabrik.isAcceptableOrUnknown(
+          data['persentase_potongan_pabrik']!,
+          _persentasePotonganPabrikMeta,
+        ),
+      );
+    }
+    if (data.containsKey('harga_jual_per_kg')) {
+      context.handle(
+        _hargaJualPerKgMeta,
+        hargaJualPerKg.isAcceptableOrUnknown(
+          data['harga_jual_per_kg']!,
+          _hargaJualPerKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('potongan_lainnya_rp')) {
+      context.handle(
+        _potonganLainnyaRpMeta,
+        potonganLainnyaRp.isAcceptableOrUnknown(
+          data['potongan_lainnya_rp']!,
+          _potonganLainnyaRpMeta,
+        ),
+      );
+    }
+    if (data.containsKey('potongan_sortasi_per_kg')) {
+      context.handle(
+        _potonganSortasiPerKgMeta,
+        potonganSortasiPerKg.isAcceptableOrUnknown(
+          data['potongan_sortasi_per_kg']!,
+          _potonganSortasiPerKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('berat_diterima_kg')) {
+      context.handle(
+        _beratDiterimaKgMeta,
+        beratDiterimaKg.isAcceptableOrUnknown(
+          data['berat_diterima_kg']!,
+          _beratDiterimaKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('berat_bersih_kg')) {
+      context.handle(
+        _beratBersihKgMeta,
+        beratBersihKg.isAcceptableOrUnknown(
+          data['berat_bersih_kg']!,
+          _beratBersihKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('susut_buah_kg')) {
+      context.handle(
+        _susutBuahKgMeta,
+        susutBuahKg.isAcceptableOrUnknown(
+          data['susut_buah_kg']!,
+          _susutBuahKgMeta,
+        ),
+      );
+    }
+    if (data.containsKey('nilai_potongan_rp')) {
+      context.handle(
+        _nilaiPotonganRpMeta,
+        nilaiPotonganRp.isAcceptableOrUnknown(
+          data['nilai_potongan_rp']!,
+          _nilaiPotonganRpMeta,
+        ),
+      );
+    }
+    if (data.containsKey('nilai_potongan_sortasi_rp')) {
+      context.handle(
+        _nilaiPotonganSortasiRpMeta,
+        nilaiPotonganSortasiRp.isAcceptableOrUnknown(
+          data['nilai_potongan_sortasi_rp']!,
+          _nilaiPotonganSortasiRpMeta,
+        ),
+      );
+    }
+    if (data.containsKey('total_nilai_jual')) {
+      context.handle(
+        _totalNilaiJualMeta,
+        totalNilaiJual.isAcceptableOrUnknown(
+          data['total_nilai_jual']!,
+          _totalNilaiJualMeta,
+        ),
+      );
     }
     if (data.containsKey('status')) {
       context.handle(
@@ -4071,87 +4283,10 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
         status.isAcceptableOrUnknown(data['status']!, _statusMeta),
       );
     }
-    if (data.containsKey('berat_kirim_kg')) {
+    if (data.containsKey('catatan')) {
       context.handle(
-        _beratKirimKgMeta,
-        beratKirimKg.isAcceptableOrUnknown(
-          data['berat_kirim_kg']!,
-          _beratKirimKgMeta,
-        ),
-      );
-    } else if (isInserting) {
-      context.missing(_beratKirimKgMeta);
-    }
-    if (data.containsKey('berat_timbang_pabrik_kg')) {
-      context.handle(
-        _beratTimbangPabrikKgMeta,
-        beratTimbangPabrikKg.isAcceptableOrUnknown(
-          data['berat_timbang_pabrik_kg']!,
-          _beratTimbangPabrikKgMeta,
-        ),
-      );
-    }
-    if (data.containsKey('toleransi_susut_persen')) {
-      context.handle(
-        _toleransiSusutPersenMeta,
-        toleransiSusutPersen.isAcceptableOrUnknown(
-          data['toleransi_susut_persen']!,
-          _toleransiSusutPersenMeta,
-        ),
-      );
-    }
-    if (data.containsKey('harga_per_kg')) {
-      context.handle(
-        _hargaPerKgMeta,
-        hargaPerKg.isAcceptableOrUnknown(
-          data['harga_per_kg']!,
-          _hargaPerKgMeta,
-        ),
-      );
-    }
-    if (data.containsKey('potongan_sortasi_persen')) {
-      context.handle(
-        _potonganSortasiPersenMeta,
-        potonganSortasiPersen.isAcceptableOrUnknown(
-          data['potongan_sortasi_persen']!,
-          _potonganSortasiPersenMeta,
-        ),
-      );
-    }
-    if (data.containsKey('potongan_sortasi_kg')) {
-      context.handle(
-        _potonganSortasiKgMeta,
-        potonganSortasiKg.isAcceptableOrUnknown(
-          data['potongan_sortasi_kg']!,
-          _potonganSortasiKgMeta,
-        ),
-      );
-    }
-    if (data.containsKey('potongan_lainnya_nominal')) {
-      context.handle(
-        _potonganLainnyaNominalMeta,
-        potonganLainnyaNominal.isAcceptableOrUnknown(
-          data['potongan_lainnya_nominal']!,
-          _potonganLainnyaNominalMeta,
-        ),
-      );
-    }
-    if (data.containsKey('catatan_potongan_lainnya')) {
-      context.handle(
-        _catatanPotonganLainnyaMeta,
-        catatanPotonganLainnya.isAcceptableOrUnknown(
-          data['catatan_potongan_lainnya']!,
-          _catatanPotonganLainnyaMeta,
-        ),
-      );
-    }
-    if (data.containsKey('total_nilai_penjualan')) {
-      context.handle(
-        _totalNilaiPenjualanMeta,
-        totalNilaiPenjualan.isAcceptableOrUnknown(
-          data['total_nilai_penjualan']!,
-          _totalNilaiPenjualanMeta,
-        ),
+        _catatanMeta,
+        catatan.isAcceptableOrUnknown(data['catatan']!, _catatanMeta),
       );
     }
     if (data.containsKey('created_by')) {
@@ -4204,65 +4339,85 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
-      noSpb: attachedDatabase.typeMapping.read(
+      kodePengiriman: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}no_spb'],
+        data['${effectivePrefix}kode_pengiriman'],
       )!,
       pabrikId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}pabrik_id'],
       )!,
+      platNomor: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}plat_nomor'],
+      )!,
+      namaSopir: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nama_sopir'],
+      )!,
       tanggalKirim: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}tanggal_kirim'],
       )!,
-      noKendaraan: attachedDatabase.typeMapping.read(
+      beratDikirimKg: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}no_kendaraan'],
+        data['${effectivePrefix}berat_dikirim_kg'],
       )!,
-      namaSupir: attachedDatabase.typeMapping.read(
+      beratSampaiKg: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}nama_supir'],
-      )!,
+        data['${effectivePrefix}berat_sampai_kg'],
+      ),
+      beratDitolakKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}berat_ditolak_kg'],
+      ),
+      persentasePotonganPabrik: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}persentase_potongan_pabrik'],
+      ),
+      hargaJualPerKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}harga_jual_per_kg'],
+      ),
+      potonganLainnyaRp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}potongan_lainnya_rp'],
+      ),
+      potonganSortasiPerKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}potongan_sortasi_per_kg'],
+      ),
+      beratDiterimaKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}berat_diterima_kg'],
+      ),
+      beratBersihKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}berat_bersih_kg'],
+      ),
+      susutBuahKg: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}susut_buah_kg'],
+      ),
+      nilaiPotonganRp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nilai_potongan_rp'],
+      ),
+      nilaiPotonganSortasiRp: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nilai_potongan_sortasi_rp'],
+      ),
+      totalNilaiJual: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}total_nilai_jual'],
+      ),
       status: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
-      beratKirimKg: attachedDatabase.typeMapping.read(
+      catatan: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}berat_kirim_kg'],
-      )!,
-      beratTimbangPabrikKg: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}berat_timbang_pabrik_kg'],
-      ),
-      toleransiSusutPersen: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}toleransi_susut_persen'],
-      ),
-      hargaPerKg: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}harga_per_kg'],
-      ),
-      potonganSortasiPersen: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}potongan_sortasi_persen'],
-      ),
-      potonganSortasiKg: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}potongan_sortasi_kg'],
-      ),
-      potonganLainnyaNominal: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}potongan_lainnya_nominal'],
-      ),
-      catatanPotonganLainnya: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}catatan_potongan_lainnya'],
-      ),
-      totalNilaiPenjualan: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}total_nilai_penjualan'],
+        data['${effectivePrefix}catatan'],
       ),
       createdBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -4287,33 +4442,38 @@ class $LocalPengirimanPabrikTable extends LocalPengirimanPabrik
 
 class LocalPengirimanPabrikData extends DataClass
     implements Insertable<LocalPengirimanPabrikData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
-  final String noSpb;
+  final String kodePengiriman;
   final String pabrikId;
+  final String platNomor;
+  final String namaSopir;
   final DateTime tanggalKirim;
-  final String noKendaraan;
-  final String namaSupir;
+  final String beratDikirimKg;
+  final String? beratSampaiKg;
+  final String? beratDitolakKg;
+  final String? persentasePotonganPabrik;
+  final String? hargaJualPerKg;
+  final String? potonganLainnyaRp;
+  final String? potonganSortasiPerKg;
+  final String? beratDiterimaKg;
+  final String? beratBersihKg;
+  final String? susutBuahKg;
+  final String? nilaiPotonganRp;
+  final String? nilaiPotonganSortasiRp;
+  final String? totalNilaiJual;
   final String status;
-  final String beratKirimKg;
-  final String? beratTimbangPabrikKg;
-  final String? toleransiSusutPersen;
-  final String? hargaPerKg;
-  final String? potonganSortasiPersen;
-  final String? potonganSortasiKg;
-  final String? potonganLainnyaNominal;
-  final String? catatanPotonganLainnya;
-  final String? totalNilaiPenjualan;
+  final String? catatan;
   final String? createdBy;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -4323,21 +4483,26 @@ class LocalPengirimanPabrikData extends DataClass
     required this.localUpdatedAt,
     this.deletedAt,
     required this.id,
-    required this.noSpb,
+    required this.kodePengiriman,
     required this.pabrikId,
+    required this.platNomor,
+    required this.namaSopir,
     required this.tanggalKirim,
-    required this.noKendaraan,
-    required this.namaSupir,
+    required this.beratDikirimKg,
+    this.beratSampaiKg,
+    this.beratDitolakKg,
+    this.persentasePotonganPabrik,
+    this.hargaJualPerKg,
+    this.potonganLainnyaRp,
+    this.potonganSortasiPerKg,
+    this.beratDiterimaKg,
+    this.beratBersihKg,
+    this.susutBuahKg,
+    this.nilaiPotonganRp,
+    this.nilaiPotonganSortasiRp,
+    this.totalNilaiJual,
     required this.status,
-    required this.beratKirimKg,
-    this.beratTimbangPabrikKg,
-    this.toleransiSusutPersen,
-    this.hargaPerKg,
-    this.potonganSortasiPersen,
-    this.potonganSortasiKg,
-    this.potonganLainnyaNominal,
-    this.catatanPotonganLainnya,
-    this.totalNilaiPenjualan,
+    this.catatan,
     this.createdBy,
     required this.createdAt,
     required this.updatedAt,
@@ -4354,40 +4519,55 @@ class LocalPengirimanPabrikData extends DataClass
       map['deleted_at'] = Variable<DateTime>(deletedAt);
     }
     map['id'] = Variable<String>(id);
-    map['no_spb'] = Variable<String>(noSpb);
+    map['kode_pengiriman'] = Variable<String>(kodePengiriman);
     map['pabrik_id'] = Variable<String>(pabrikId);
+    map['plat_nomor'] = Variable<String>(platNomor);
+    map['nama_sopir'] = Variable<String>(namaSopir);
     map['tanggal_kirim'] = Variable<DateTime>(tanggalKirim);
-    map['no_kendaraan'] = Variable<String>(noKendaraan);
-    map['nama_supir'] = Variable<String>(namaSupir);
+    map['berat_dikirim_kg'] = Variable<String>(beratDikirimKg);
+    if (!nullToAbsent || beratSampaiKg != null) {
+      map['berat_sampai_kg'] = Variable<String>(beratSampaiKg);
+    }
+    if (!nullToAbsent || beratDitolakKg != null) {
+      map['berat_ditolak_kg'] = Variable<String>(beratDitolakKg);
+    }
+    if (!nullToAbsent || persentasePotonganPabrik != null) {
+      map['persentase_potongan_pabrik'] = Variable<String>(
+        persentasePotonganPabrik,
+      );
+    }
+    if (!nullToAbsent || hargaJualPerKg != null) {
+      map['harga_jual_per_kg'] = Variable<String>(hargaJualPerKg);
+    }
+    if (!nullToAbsent || potonganLainnyaRp != null) {
+      map['potongan_lainnya_rp'] = Variable<String>(potonganLainnyaRp);
+    }
+    if (!nullToAbsent || potonganSortasiPerKg != null) {
+      map['potongan_sortasi_per_kg'] = Variable<String>(potonganSortasiPerKg);
+    }
+    if (!nullToAbsent || beratDiterimaKg != null) {
+      map['berat_diterima_kg'] = Variable<String>(beratDiterimaKg);
+    }
+    if (!nullToAbsent || beratBersihKg != null) {
+      map['berat_bersih_kg'] = Variable<String>(beratBersihKg);
+    }
+    if (!nullToAbsent || susutBuahKg != null) {
+      map['susut_buah_kg'] = Variable<String>(susutBuahKg);
+    }
+    if (!nullToAbsent || nilaiPotonganRp != null) {
+      map['nilai_potongan_rp'] = Variable<String>(nilaiPotonganRp);
+    }
+    if (!nullToAbsent || nilaiPotonganSortasiRp != null) {
+      map['nilai_potongan_sortasi_rp'] = Variable<String>(
+        nilaiPotonganSortasiRp,
+      );
+    }
+    if (!nullToAbsent || totalNilaiJual != null) {
+      map['total_nilai_jual'] = Variable<String>(totalNilaiJual);
+    }
     map['status'] = Variable<String>(status);
-    map['berat_kirim_kg'] = Variable<String>(beratKirimKg);
-    if (!nullToAbsent || beratTimbangPabrikKg != null) {
-      map['berat_timbang_pabrik_kg'] = Variable<String>(beratTimbangPabrikKg);
-    }
-    if (!nullToAbsent || toleransiSusutPersen != null) {
-      map['toleransi_susut_persen'] = Variable<String>(toleransiSusutPersen);
-    }
-    if (!nullToAbsent || hargaPerKg != null) {
-      map['harga_per_kg'] = Variable<String>(hargaPerKg);
-    }
-    if (!nullToAbsent || potonganSortasiPersen != null) {
-      map['potongan_sortasi_persen'] = Variable<String>(potonganSortasiPersen);
-    }
-    if (!nullToAbsent || potonganSortasiKg != null) {
-      map['potongan_sortasi_kg'] = Variable<String>(potonganSortasiKg);
-    }
-    if (!nullToAbsent || potonganLainnyaNominal != null) {
-      map['potongan_lainnya_nominal'] = Variable<String>(
-        potonganLainnyaNominal,
-      );
-    }
-    if (!nullToAbsent || catatanPotonganLainnya != null) {
-      map['catatan_potongan_lainnya'] = Variable<String>(
-        catatanPotonganLainnya,
-      );
-    }
-    if (!nullToAbsent || totalNilaiPenjualan != null) {
-      map['total_nilai_penjualan'] = Variable<String>(totalNilaiPenjualan);
+    if (!nullToAbsent || catatan != null) {
+      map['catatan'] = Variable<String>(catatan);
     }
     if (!nullToAbsent || createdBy != null) {
       map['created_by'] = Variable<String>(createdBy);
@@ -4408,37 +4588,52 @@ class LocalPengirimanPabrikData extends DataClass
           ? const Value.absent()
           : Value(deletedAt),
       id: Value(id),
-      noSpb: Value(noSpb),
+      kodePengiriman: Value(kodePengiriman),
       pabrikId: Value(pabrikId),
+      platNomor: Value(platNomor),
+      namaSopir: Value(namaSopir),
       tanggalKirim: Value(tanggalKirim),
-      noKendaraan: Value(noKendaraan),
-      namaSupir: Value(namaSupir),
+      beratDikirimKg: Value(beratDikirimKg),
+      beratSampaiKg: beratSampaiKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(beratSampaiKg),
+      beratDitolakKg: beratDitolakKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(beratDitolakKg),
+      persentasePotonganPabrik: persentasePotonganPabrik == null && nullToAbsent
+          ? const Value.absent()
+          : Value(persentasePotonganPabrik),
+      hargaJualPerKg: hargaJualPerKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(hargaJualPerKg),
+      potonganLainnyaRp: potonganLainnyaRp == null && nullToAbsent
+          ? const Value.absent()
+          : Value(potonganLainnyaRp),
+      potonganSortasiPerKg: potonganSortasiPerKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(potonganSortasiPerKg),
+      beratDiterimaKg: beratDiterimaKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(beratDiterimaKg),
+      beratBersihKg: beratBersihKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(beratBersihKg),
+      susutBuahKg: susutBuahKg == null && nullToAbsent
+          ? const Value.absent()
+          : Value(susutBuahKg),
+      nilaiPotonganRp: nilaiPotonganRp == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nilaiPotonganRp),
+      nilaiPotonganSortasiRp: nilaiPotonganSortasiRp == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nilaiPotonganSortasiRp),
+      totalNilaiJual: totalNilaiJual == null && nullToAbsent
+          ? const Value.absent()
+          : Value(totalNilaiJual),
       status: Value(status),
-      beratKirimKg: Value(beratKirimKg),
-      beratTimbangPabrikKg: beratTimbangPabrikKg == null && nullToAbsent
+      catatan: catatan == null && nullToAbsent
           ? const Value.absent()
-          : Value(beratTimbangPabrikKg),
-      toleransiSusutPersen: toleransiSusutPersen == null && nullToAbsent
-          ? const Value.absent()
-          : Value(toleransiSusutPersen),
-      hargaPerKg: hargaPerKg == null && nullToAbsent
-          ? const Value.absent()
-          : Value(hargaPerKg),
-      potonganSortasiPersen: potonganSortasiPersen == null && nullToAbsent
-          ? const Value.absent()
-          : Value(potonganSortasiPersen),
-      potonganSortasiKg: potonganSortasiKg == null && nullToAbsent
-          ? const Value.absent()
-          : Value(potonganSortasiKg),
-      potonganLainnyaNominal: potonganLainnyaNominal == null && nullToAbsent
-          ? const Value.absent()
-          : Value(potonganLainnyaNominal),
-      catatanPotonganLainnya: catatanPotonganLainnya == null && nullToAbsent
-          ? const Value.absent()
-          : Value(catatanPotonganLainnya),
-      totalNilaiPenjualan: totalNilaiPenjualan == null && nullToAbsent
-          ? const Value.absent()
-          : Value(totalNilaiPenjualan),
+          : Value(catatan),
       createdBy: createdBy == null && nullToAbsent
           ? const Value.absent()
           : Value(createdBy),
@@ -4458,35 +4653,34 @@ class LocalPengirimanPabrikData extends DataClass
       localUpdatedAt: serializer.fromJson<DateTime>(json['localUpdatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       id: serializer.fromJson<String>(json['id']),
-      noSpb: serializer.fromJson<String>(json['noSpb']),
+      kodePengiriman: serializer.fromJson<String>(json['kodePengiriman']),
       pabrikId: serializer.fromJson<String>(json['pabrikId']),
+      platNomor: serializer.fromJson<String>(json['platNomor']),
+      namaSopir: serializer.fromJson<String>(json['namaSopir']),
       tanggalKirim: serializer.fromJson<DateTime>(json['tanggalKirim']),
-      noKendaraan: serializer.fromJson<String>(json['noKendaraan']),
-      namaSupir: serializer.fromJson<String>(json['namaSupir']),
+      beratDikirimKg: serializer.fromJson<String>(json['beratDikirimKg']),
+      beratSampaiKg: serializer.fromJson<String?>(json['beratSampaiKg']),
+      beratDitolakKg: serializer.fromJson<String?>(json['beratDitolakKg']),
+      persentasePotonganPabrik: serializer.fromJson<String?>(
+        json['persentasePotonganPabrik'],
+      ),
+      hargaJualPerKg: serializer.fromJson<String?>(json['hargaJualPerKg']),
+      potonganLainnyaRp: serializer.fromJson<String?>(
+        json['potonganLainnyaRp'],
+      ),
+      potonganSortasiPerKg: serializer.fromJson<String?>(
+        json['potonganSortasiPerKg'],
+      ),
+      beratDiterimaKg: serializer.fromJson<String?>(json['beratDiterimaKg']),
+      beratBersihKg: serializer.fromJson<String?>(json['beratBersihKg']),
+      susutBuahKg: serializer.fromJson<String?>(json['susutBuahKg']),
+      nilaiPotonganRp: serializer.fromJson<String?>(json['nilaiPotonganRp']),
+      nilaiPotonganSortasiRp: serializer.fromJson<String?>(
+        json['nilaiPotonganSortasiRp'],
+      ),
+      totalNilaiJual: serializer.fromJson<String?>(json['totalNilaiJual']),
       status: serializer.fromJson<String>(json['status']),
-      beratKirimKg: serializer.fromJson<String>(json['beratKirimKg']),
-      beratTimbangPabrikKg: serializer.fromJson<String?>(
-        json['beratTimbangPabrikKg'],
-      ),
-      toleransiSusutPersen: serializer.fromJson<String?>(
-        json['toleransiSusutPersen'],
-      ),
-      hargaPerKg: serializer.fromJson<String?>(json['hargaPerKg']),
-      potonganSortasiPersen: serializer.fromJson<String?>(
-        json['potonganSortasiPersen'],
-      ),
-      potonganSortasiKg: serializer.fromJson<String?>(
-        json['potonganSortasiKg'],
-      ),
-      potonganLainnyaNominal: serializer.fromJson<String?>(
-        json['potonganLainnyaNominal'],
-      ),
-      catatanPotonganLainnya: serializer.fromJson<String?>(
-        json['catatanPotonganLainnya'],
-      ),
-      totalNilaiPenjualan: serializer.fromJson<String?>(
-        json['totalNilaiPenjualan'],
-      ),
+      catatan: serializer.fromJson<String?>(json['catatan']),
       createdBy: serializer.fromJson<String?>(json['createdBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -4501,27 +4695,30 @@ class LocalPengirimanPabrikData extends DataClass
       'localUpdatedAt': serializer.toJson<DateTime>(localUpdatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'id': serializer.toJson<String>(id),
-      'noSpb': serializer.toJson<String>(noSpb),
+      'kodePengiriman': serializer.toJson<String>(kodePengiriman),
       'pabrikId': serializer.toJson<String>(pabrikId),
+      'platNomor': serializer.toJson<String>(platNomor),
+      'namaSopir': serializer.toJson<String>(namaSopir),
       'tanggalKirim': serializer.toJson<DateTime>(tanggalKirim),
-      'noKendaraan': serializer.toJson<String>(noKendaraan),
-      'namaSupir': serializer.toJson<String>(namaSupir),
+      'beratDikirimKg': serializer.toJson<String>(beratDikirimKg),
+      'beratSampaiKg': serializer.toJson<String?>(beratSampaiKg),
+      'beratDitolakKg': serializer.toJson<String?>(beratDitolakKg),
+      'persentasePotonganPabrik': serializer.toJson<String?>(
+        persentasePotonganPabrik,
+      ),
+      'hargaJualPerKg': serializer.toJson<String?>(hargaJualPerKg),
+      'potonganLainnyaRp': serializer.toJson<String?>(potonganLainnyaRp),
+      'potonganSortasiPerKg': serializer.toJson<String?>(potonganSortasiPerKg),
+      'beratDiterimaKg': serializer.toJson<String?>(beratDiterimaKg),
+      'beratBersihKg': serializer.toJson<String?>(beratBersihKg),
+      'susutBuahKg': serializer.toJson<String?>(susutBuahKg),
+      'nilaiPotonganRp': serializer.toJson<String?>(nilaiPotonganRp),
+      'nilaiPotonganSortasiRp': serializer.toJson<String?>(
+        nilaiPotonganSortasiRp,
+      ),
+      'totalNilaiJual': serializer.toJson<String?>(totalNilaiJual),
       'status': serializer.toJson<String>(status),
-      'beratKirimKg': serializer.toJson<String>(beratKirimKg),
-      'beratTimbangPabrikKg': serializer.toJson<String?>(beratTimbangPabrikKg),
-      'toleransiSusutPersen': serializer.toJson<String?>(toleransiSusutPersen),
-      'hargaPerKg': serializer.toJson<String?>(hargaPerKg),
-      'potonganSortasiPersen': serializer.toJson<String?>(
-        potonganSortasiPersen,
-      ),
-      'potonganSortasiKg': serializer.toJson<String?>(potonganSortasiKg),
-      'potonganLainnyaNominal': serializer.toJson<String?>(
-        potonganLainnyaNominal,
-      ),
-      'catatanPotonganLainnya': serializer.toJson<String?>(
-        catatanPotonganLainnya,
-      ),
-      'totalNilaiPenjualan': serializer.toJson<String?>(totalNilaiPenjualan),
+      'catatan': serializer.toJson<String?>(catatan),
       'createdBy': serializer.toJson<String?>(createdBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -4534,21 +4731,26 @@ class LocalPengirimanPabrikData extends DataClass
     DateTime? localUpdatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
     String? id,
-    String? noSpb,
+    String? kodePengiriman,
     String? pabrikId,
+    String? platNomor,
+    String? namaSopir,
     DateTime? tanggalKirim,
-    String? noKendaraan,
-    String? namaSupir,
+    String? beratDikirimKg,
+    Value<String?> beratSampaiKg = const Value.absent(),
+    Value<String?> beratDitolakKg = const Value.absent(),
+    Value<String?> persentasePotonganPabrik = const Value.absent(),
+    Value<String?> hargaJualPerKg = const Value.absent(),
+    Value<String?> potonganLainnyaRp = const Value.absent(),
+    Value<String?> potonganSortasiPerKg = const Value.absent(),
+    Value<String?> beratDiterimaKg = const Value.absent(),
+    Value<String?> beratBersihKg = const Value.absent(),
+    Value<String?> susutBuahKg = const Value.absent(),
+    Value<String?> nilaiPotonganRp = const Value.absent(),
+    Value<String?> nilaiPotonganSortasiRp = const Value.absent(),
+    Value<String?> totalNilaiJual = const Value.absent(),
     String? status,
-    String? beratKirimKg,
-    Value<String?> beratTimbangPabrikKg = const Value.absent(),
-    Value<String?> toleransiSusutPersen = const Value.absent(),
-    Value<String?> hargaPerKg = const Value.absent(),
-    Value<String?> potonganSortasiPersen = const Value.absent(),
-    Value<String?> potonganSortasiKg = const Value.absent(),
-    Value<String?> potonganLainnyaNominal = const Value.absent(),
-    Value<String?> catatanPotonganLainnya = const Value.absent(),
-    Value<String?> totalNilaiPenjualan = const Value.absent(),
+    Value<String?> catatan = const Value.absent(),
     Value<String?> createdBy = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -4558,35 +4760,48 @@ class LocalPengirimanPabrikData extends DataClass
     localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
     id: id ?? this.id,
-    noSpb: noSpb ?? this.noSpb,
+    kodePengiriman: kodePengiriman ?? this.kodePengiriman,
     pabrikId: pabrikId ?? this.pabrikId,
+    platNomor: platNomor ?? this.platNomor,
+    namaSopir: namaSopir ?? this.namaSopir,
     tanggalKirim: tanggalKirim ?? this.tanggalKirim,
-    noKendaraan: noKendaraan ?? this.noKendaraan,
-    namaSupir: namaSupir ?? this.namaSupir,
+    beratDikirimKg: beratDikirimKg ?? this.beratDikirimKg,
+    beratSampaiKg: beratSampaiKg.present
+        ? beratSampaiKg.value
+        : this.beratSampaiKg,
+    beratDitolakKg: beratDitolakKg.present
+        ? beratDitolakKg.value
+        : this.beratDitolakKg,
+    persentasePotonganPabrik: persentasePotonganPabrik.present
+        ? persentasePotonganPabrik.value
+        : this.persentasePotonganPabrik,
+    hargaJualPerKg: hargaJualPerKg.present
+        ? hargaJualPerKg.value
+        : this.hargaJualPerKg,
+    potonganLainnyaRp: potonganLainnyaRp.present
+        ? potonganLainnyaRp.value
+        : this.potonganLainnyaRp,
+    potonganSortasiPerKg: potonganSortasiPerKg.present
+        ? potonganSortasiPerKg.value
+        : this.potonganSortasiPerKg,
+    beratDiterimaKg: beratDiterimaKg.present
+        ? beratDiterimaKg.value
+        : this.beratDiterimaKg,
+    beratBersihKg: beratBersihKg.present
+        ? beratBersihKg.value
+        : this.beratBersihKg,
+    susutBuahKg: susutBuahKg.present ? susutBuahKg.value : this.susutBuahKg,
+    nilaiPotonganRp: nilaiPotonganRp.present
+        ? nilaiPotonganRp.value
+        : this.nilaiPotonganRp,
+    nilaiPotonganSortasiRp: nilaiPotonganSortasiRp.present
+        ? nilaiPotonganSortasiRp.value
+        : this.nilaiPotonganSortasiRp,
+    totalNilaiJual: totalNilaiJual.present
+        ? totalNilaiJual.value
+        : this.totalNilaiJual,
     status: status ?? this.status,
-    beratKirimKg: beratKirimKg ?? this.beratKirimKg,
-    beratTimbangPabrikKg: beratTimbangPabrikKg.present
-        ? beratTimbangPabrikKg.value
-        : this.beratTimbangPabrikKg,
-    toleransiSusutPersen: toleransiSusutPersen.present
-        ? toleransiSusutPersen.value
-        : this.toleransiSusutPersen,
-    hargaPerKg: hargaPerKg.present ? hargaPerKg.value : this.hargaPerKg,
-    potonganSortasiPersen: potonganSortasiPersen.present
-        ? potonganSortasiPersen.value
-        : this.potonganSortasiPersen,
-    potonganSortasiKg: potonganSortasiKg.present
-        ? potonganSortasiKg.value
-        : this.potonganSortasiKg,
-    potonganLainnyaNominal: potonganLainnyaNominal.present
-        ? potonganLainnyaNominal.value
-        : this.potonganLainnyaNominal,
-    catatanPotonganLainnya: catatanPotonganLainnya.present
-        ? catatanPotonganLainnya.value
-        : this.catatanPotonganLainnya,
-    totalNilaiPenjualan: totalNilaiPenjualan.present
-        ? totalNilaiPenjualan.value
-        : this.totalNilaiPenjualan,
+    catatan: catatan.present ? catatan.value : this.catatan,
     createdBy: createdBy.present ? createdBy.value : this.createdBy,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -4602,43 +4817,56 @@ class LocalPengirimanPabrikData extends DataClass
           : this.localUpdatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
       id: data.id.present ? data.id.value : this.id,
-      noSpb: data.noSpb.present ? data.noSpb.value : this.noSpb,
+      kodePengiriman: data.kodePengiriman.present
+          ? data.kodePengiriman.value
+          : this.kodePengiriman,
       pabrikId: data.pabrikId.present ? data.pabrikId.value : this.pabrikId,
+      platNomor: data.platNomor.present ? data.platNomor.value : this.platNomor,
+      namaSopir: data.namaSopir.present ? data.namaSopir.value : this.namaSopir,
       tanggalKirim: data.tanggalKirim.present
           ? data.tanggalKirim.value
           : this.tanggalKirim,
-      noKendaraan: data.noKendaraan.present
-          ? data.noKendaraan.value
-          : this.noKendaraan,
-      namaSupir: data.namaSupir.present ? data.namaSupir.value : this.namaSupir,
+      beratDikirimKg: data.beratDikirimKg.present
+          ? data.beratDikirimKg.value
+          : this.beratDikirimKg,
+      beratSampaiKg: data.beratSampaiKg.present
+          ? data.beratSampaiKg.value
+          : this.beratSampaiKg,
+      beratDitolakKg: data.beratDitolakKg.present
+          ? data.beratDitolakKg.value
+          : this.beratDitolakKg,
+      persentasePotonganPabrik: data.persentasePotonganPabrik.present
+          ? data.persentasePotonganPabrik.value
+          : this.persentasePotonganPabrik,
+      hargaJualPerKg: data.hargaJualPerKg.present
+          ? data.hargaJualPerKg.value
+          : this.hargaJualPerKg,
+      potonganLainnyaRp: data.potonganLainnyaRp.present
+          ? data.potonganLainnyaRp.value
+          : this.potonganLainnyaRp,
+      potonganSortasiPerKg: data.potonganSortasiPerKg.present
+          ? data.potonganSortasiPerKg.value
+          : this.potonganSortasiPerKg,
+      beratDiterimaKg: data.beratDiterimaKg.present
+          ? data.beratDiterimaKg.value
+          : this.beratDiterimaKg,
+      beratBersihKg: data.beratBersihKg.present
+          ? data.beratBersihKg.value
+          : this.beratBersihKg,
+      susutBuahKg: data.susutBuahKg.present
+          ? data.susutBuahKg.value
+          : this.susutBuahKg,
+      nilaiPotonganRp: data.nilaiPotonganRp.present
+          ? data.nilaiPotonganRp.value
+          : this.nilaiPotonganRp,
+      nilaiPotonganSortasiRp: data.nilaiPotonganSortasiRp.present
+          ? data.nilaiPotonganSortasiRp.value
+          : this.nilaiPotonganSortasiRp,
+      totalNilaiJual: data.totalNilaiJual.present
+          ? data.totalNilaiJual.value
+          : this.totalNilaiJual,
       status: data.status.present ? data.status.value : this.status,
-      beratKirimKg: data.beratKirimKg.present
-          ? data.beratKirimKg.value
-          : this.beratKirimKg,
-      beratTimbangPabrikKg: data.beratTimbangPabrikKg.present
-          ? data.beratTimbangPabrikKg.value
-          : this.beratTimbangPabrikKg,
-      toleransiSusutPersen: data.toleransiSusutPersen.present
-          ? data.toleransiSusutPersen.value
-          : this.toleransiSusutPersen,
-      hargaPerKg: data.hargaPerKg.present
-          ? data.hargaPerKg.value
-          : this.hargaPerKg,
-      potonganSortasiPersen: data.potonganSortasiPersen.present
-          ? data.potonganSortasiPersen.value
-          : this.potonganSortasiPersen,
-      potonganSortasiKg: data.potonganSortasiKg.present
-          ? data.potonganSortasiKg.value
-          : this.potonganSortasiKg,
-      potonganLainnyaNominal: data.potonganLainnyaNominal.present
-          ? data.potonganLainnyaNominal.value
-          : this.potonganLainnyaNominal,
-      catatanPotonganLainnya: data.catatanPotonganLainnya.present
-          ? data.catatanPotonganLainnya.value
-          : this.catatanPotonganLainnya,
-      totalNilaiPenjualan: data.totalNilaiPenjualan.present
-          ? data.totalNilaiPenjualan.value
-          : this.totalNilaiPenjualan,
+      catatan: data.catatan.present ? data.catatan.value : this.catatan,
       createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -4653,21 +4881,26 @@ class LocalPengirimanPabrikData extends DataClass
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
-          ..write('noSpb: $noSpb, ')
+          ..write('kodePengiriman: $kodePengiriman, ')
           ..write('pabrikId: $pabrikId, ')
+          ..write('platNomor: $platNomor, ')
+          ..write('namaSopir: $namaSopir, ')
           ..write('tanggalKirim: $tanggalKirim, ')
-          ..write('noKendaraan: $noKendaraan, ')
-          ..write('namaSupir: $namaSupir, ')
+          ..write('beratDikirimKg: $beratDikirimKg, ')
+          ..write('beratSampaiKg: $beratSampaiKg, ')
+          ..write('beratDitolakKg: $beratDitolakKg, ')
+          ..write('persentasePotonganPabrik: $persentasePotonganPabrik, ')
+          ..write('hargaJualPerKg: $hargaJualPerKg, ')
+          ..write('potonganLainnyaRp: $potonganLainnyaRp, ')
+          ..write('potonganSortasiPerKg: $potonganSortasiPerKg, ')
+          ..write('beratDiterimaKg: $beratDiterimaKg, ')
+          ..write('beratBersihKg: $beratBersihKg, ')
+          ..write('susutBuahKg: $susutBuahKg, ')
+          ..write('nilaiPotonganRp: $nilaiPotonganRp, ')
+          ..write('nilaiPotonganSortasiRp: $nilaiPotonganSortasiRp, ')
+          ..write('totalNilaiJual: $totalNilaiJual, ')
           ..write('status: $status, ')
-          ..write('beratKirimKg: $beratKirimKg, ')
-          ..write('beratTimbangPabrikKg: $beratTimbangPabrikKg, ')
-          ..write('toleransiSusutPersen: $toleransiSusutPersen, ')
-          ..write('hargaPerKg: $hargaPerKg, ')
-          ..write('potonganSortasiPersen: $potonganSortasiPersen, ')
-          ..write('potonganSortasiKg: $potonganSortasiKg, ')
-          ..write('potonganLainnyaNominal: $potonganLainnyaNominal, ')
-          ..write('catatanPotonganLainnya: $catatanPotonganLainnya, ')
-          ..write('totalNilaiPenjualan: $totalNilaiPenjualan, ')
+          ..write('catatan: $catatan, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -4682,21 +4915,26 @@ class LocalPengirimanPabrikData extends DataClass
     localUpdatedAt,
     deletedAt,
     id,
-    noSpb,
+    kodePengiriman,
     pabrikId,
+    platNomor,
+    namaSopir,
     tanggalKirim,
-    noKendaraan,
-    namaSupir,
+    beratDikirimKg,
+    beratSampaiKg,
+    beratDitolakKg,
+    persentasePotonganPabrik,
+    hargaJualPerKg,
+    potonganLainnyaRp,
+    potonganSortasiPerKg,
+    beratDiterimaKg,
+    beratBersihKg,
+    susutBuahKg,
+    nilaiPotonganRp,
+    nilaiPotonganSortasiRp,
+    totalNilaiJual,
     status,
-    beratKirimKg,
-    beratTimbangPabrikKg,
-    toleransiSusutPersen,
-    hargaPerKg,
-    potonganSortasiPersen,
-    potonganSortasiKg,
-    potonganLainnyaNominal,
-    catatanPotonganLainnya,
-    totalNilaiPenjualan,
+    catatan,
     createdBy,
     createdAt,
     updatedAt,
@@ -4710,21 +4948,26 @@ class LocalPengirimanPabrikData extends DataClass
           other.localUpdatedAt == this.localUpdatedAt &&
           other.deletedAt == this.deletedAt &&
           other.id == this.id &&
-          other.noSpb == this.noSpb &&
+          other.kodePengiriman == this.kodePengiriman &&
           other.pabrikId == this.pabrikId &&
+          other.platNomor == this.platNomor &&
+          other.namaSopir == this.namaSopir &&
           other.tanggalKirim == this.tanggalKirim &&
-          other.noKendaraan == this.noKendaraan &&
-          other.namaSupir == this.namaSupir &&
+          other.beratDikirimKg == this.beratDikirimKg &&
+          other.beratSampaiKg == this.beratSampaiKg &&
+          other.beratDitolakKg == this.beratDitolakKg &&
+          other.persentasePotonganPabrik == this.persentasePotonganPabrik &&
+          other.hargaJualPerKg == this.hargaJualPerKg &&
+          other.potonganLainnyaRp == this.potonganLainnyaRp &&
+          other.potonganSortasiPerKg == this.potonganSortasiPerKg &&
+          other.beratDiterimaKg == this.beratDiterimaKg &&
+          other.beratBersihKg == this.beratBersihKg &&
+          other.susutBuahKg == this.susutBuahKg &&
+          other.nilaiPotonganRp == this.nilaiPotonganRp &&
+          other.nilaiPotonganSortasiRp == this.nilaiPotonganSortasiRp &&
+          other.totalNilaiJual == this.totalNilaiJual &&
           other.status == this.status &&
-          other.beratKirimKg == this.beratKirimKg &&
-          other.beratTimbangPabrikKg == this.beratTimbangPabrikKg &&
-          other.toleransiSusutPersen == this.toleransiSusutPersen &&
-          other.hargaPerKg == this.hargaPerKg &&
-          other.potonganSortasiPersen == this.potonganSortasiPersen &&
-          other.potonganSortasiKg == this.potonganSortasiKg &&
-          other.potonganLainnyaNominal == this.potonganLainnyaNominal &&
-          other.catatanPotonganLainnya == this.catatanPotonganLainnya &&
-          other.totalNilaiPenjualan == this.totalNilaiPenjualan &&
+          other.catatan == this.catatan &&
           other.createdBy == this.createdBy &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -4737,21 +4980,26 @@ class LocalPengirimanPabrikCompanion
   final Value<DateTime> localUpdatedAt;
   final Value<DateTime?> deletedAt;
   final Value<String> id;
-  final Value<String> noSpb;
+  final Value<String> kodePengiriman;
   final Value<String> pabrikId;
+  final Value<String> platNomor;
+  final Value<String> namaSopir;
   final Value<DateTime> tanggalKirim;
-  final Value<String> noKendaraan;
-  final Value<String> namaSupir;
+  final Value<String> beratDikirimKg;
+  final Value<String?> beratSampaiKg;
+  final Value<String?> beratDitolakKg;
+  final Value<String?> persentasePotonganPabrik;
+  final Value<String?> hargaJualPerKg;
+  final Value<String?> potonganLainnyaRp;
+  final Value<String?> potonganSortasiPerKg;
+  final Value<String?> beratDiterimaKg;
+  final Value<String?> beratBersihKg;
+  final Value<String?> susutBuahKg;
+  final Value<String?> nilaiPotonganRp;
+  final Value<String?> nilaiPotonganSortasiRp;
+  final Value<String?> totalNilaiJual;
   final Value<String> status;
-  final Value<String> beratKirimKg;
-  final Value<String?> beratTimbangPabrikKg;
-  final Value<String?> toleransiSusutPersen;
-  final Value<String?> hargaPerKg;
-  final Value<String?> potonganSortasiPersen;
-  final Value<String?> potonganSortasiKg;
-  final Value<String?> potonganLainnyaNominal;
-  final Value<String?> catatanPotonganLainnya;
-  final Value<String?> totalNilaiPenjualan;
+  final Value<String?> catatan;
   final Value<String?> createdBy;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -4762,21 +5010,26 @@ class LocalPengirimanPabrikCompanion
     this.localUpdatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.id = const Value.absent(),
-    this.noSpb = const Value.absent(),
+    this.kodePengiriman = const Value.absent(),
     this.pabrikId = const Value.absent(),
+    this.platNomor = const Value.absent(),
+    this.namaSopir = const Value.absent(),
     this.tanggalKirim = const Value.absent(),
-    this.noKendaraan = const Value.absent(),
-    this.namaSupir = const Value.absent(),
+    this.beratDikirimKg = const Value.absent(),
+    this.beratSampaiKg = const Value.absent(),
+    this.beratDitolakKg = const Value.absent(),
+    this.persentasePotonganPabrik = const Value.absent(),
+    this.hargaJualPerKg = const Value.absent(),
+    this.potonganLainnyaRp = const Value.absent(),
+    this.potonganSortasiPerKg = const Value.absent(),
+    this.beratDiterimaKg = const Value.absent(),
+    this.beratBersihKg = const Value.absent(),
+    this.susutBuahKg = const Value.absent(),
+    this.nilaiPotonganRp = const Value.absent(),
+    this.nilaiPotonganSortasiRp = const Value.absent(),
+    this.totalNilaiJual = const Value.absent(),
     this.status = const Value.absent(),
-    this.beratKirimKg = const Value.absent(),
-    this.beratTimbangPabrikKg = const Value.absent(),
-    this.toleransiSusutPersen = const Value.absent(),
-    this.hargaPerKg = const Value.absent(),
-    this.potonganSortasiPersen = const Value.absent(),
-    this.potonganSortasiKg = const Value.absent(),
-    this.potonganLainnyaNominal = const Value.absent(),
-    this.catatanPotonganLainnya = const Value.absent(),
-    this.totalNilaiPenjualan = const Value.absent(),
+    this.catatan = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -4788,53 +5041,63 @@ class LocalPengirimanPabrikCompanion
     this.localUpdatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     required String id,
-    required String noSpb,
+    required String kodePengiriman,
     required String pabrikId,
+    required String platNomor,
+    required String namaSopir,
     required DateTime tanggalKirim,
-    required String noKendaraan,
-    required String namaSupir,
+    required String beratDikirimKg,
+    this.beratSampaiKg = const Value.absent(),
+    this.beratDitolakKg = const Value.absent(),
+    this.persentasePotonganPabrik = const Value.absent(),
+    this.hargaJualPerKg = const Value.absent(),
+    this.potonganLainnyaRp = const Value.absent(),
+    this.potonganSortasiPerKg = const Value.absent(),
+    this.beratDiterimaKg = const Value.absent(),
+    this.beratBersihKg = const Value.absent(),
+    this.susutBuahKg = const Value.absent(),
+    this.nilaiPotonganRp = const Value.absent(),
+    this.nilaiPotonganSortasiRp = const Value.absent(),
+    this.totalNilaiJual = const Value.absent(),
     this.status = const Value.absent(),
-    required String beratKirimKg,
-    this.beratTimbangPabrikKg = const Value.absent(),
-    this.toleransiSusutPersen = const Value.absent(),
-    this.hargaPerKg = const Value.absent(),
-    this.potonganSortasiPersen = const Value.absent(),
-    this.potonganSortasiKg = const Value.absent(),
-    this.potonganLainnyaNominal = const Value.absent(),
-    this.catatanPotonganLainnya = const Value.absent(),
-    this.totalNilaiPenjualan = const Value.absent(),
+    this.catatan = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
-       noSpb = Value(noSpb),
+       kodePengiriman = Value(kodePengiriman),
        pabrikId = Value(pabrikId),
+       platNomor = Value(platNomor),
+       namaSopir = Value(namaSopir),
        tanggalKirim = Value(tanggalKirim),
-       noKendaraan = Value(noKendaraan),
-       namaSupir = Value(namaSupir),
-       beratKirimKg = Value(beratKirimKg);
+       beratDikirimKg = Value(beratDikirimKg);
   static Insertable<LocalPengirimanPabrikData> custom({
     Expression<bool>? isSynced,
     Expression<String>? deviceId,
     Expression<DateTime>? localUpdatedAt,
     Expression<DateTime>? deletedAt,
     Expression<String>? id,
-    Expression<String>? noSpb,
+    Expression<String>? kodePengiriman,
     Expression<String>? pabrikId,
+    Expression<String>? platNomor,
+    Expression<String>? namaSopir,
     Expression<DateTime>? tanggalKirim,
-    Expression<String>? noKendaraan,
-    Expression<String>? namaSupir,
+    Expression<String>? beratDikirimKg,
+    Expression<String>? beratSampaiKg,
+    Expression<String>? beratDitolakKg,
+    Expression<String>? persentasePotonganPabrik,
+    Expression<String>? hargaJualPerKg,
+    Expression<String>? potonganLainnyaRp,
+    Expression<String>? potonganSortasiPerKg,
+    Expression<String>? beratDiterimaKg,
+    Expression<String>? beratBersihKg,
+    Expression<String>? susutBuahKg,
+    Expression<String>? nilaiPotonganRp,
+    Expression<String>? nilaiPotonganSortasiRp,
+    Expression<String>? totalNilaiJual,
     Expression<String>? status,
-    Expression<String>? beratKirimKg,
-    Expression<String>? beratTimbangPabrikKg,
-    Expression<String>? toleransiSusutPersen,
-    Expression<String>? hargaPerKg,
-    Expression<String>? potonganSortasiPersen,
-    Expression<String>? potonganSortasiKg,
-    Expression<String>? potonganLainnyaNominal,
-    Expression<String>? catatanPotonganLainnya,
-    Expression<String>? totalNilaiPenjualan,
+    Expression<String>? catatan,
     Expression<String>? createdBy,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -4846,27 +5109,29 @@ class LocalPengirimanPabrikCompanion
       if (localUpdatedAt != null) 'local_updated_at': localUpdatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (id != null) 'id': id,
-      if (noSpb != null) 'no_spb': noSpb,
+      if (kodePengiriman != null) 'kode_pengiriman': kodePengiriman,
       if (pabrikId != null) 'pabrik_id': pabrikId,
+      if (platNomor != null) 'plat_nomor': platNomor,
+      if (namaSopir != null) 'nama_sopir': namaSopir,
       if (tanggalKirim != null) 'tanggal_kirim': tanggalKirim,
-      if (noKendaraan != null) 'no_kendaraan': noKendaraan,
-      if (namaSupir != null) 'nama_supir': namaSupir,
+      if (beratDikirimKg != null) 'berat_dikirim_kg': beratDikirimKg,
+      if (beratSampaiKg != null) 'berat_sampai_kg': beratSampaiKg,
+      if (beratDitolakKg != null) 'berat_ditolak_kg': beratDitolakKg,
+      if (persentasePotonganPabrik != null)
+        'persentase_potongan_pabrik': persentasePotonganPabrik,
+      if (hargaJualPerKg != null) 'harga_jual_per_kg': hargaJualPerKg,
+      if (potonganLainnyaRp != null) 'potongan_lainnya_rp': potonganLainnyaRp,
+      if (potonganSortasiPerKg != null)
+        'potongan_sortasi_per_kg': potonganSortasiPerKg,
+      if (beratDiterimaKg != null) 'berat_diterima_kg': beratDiterimaKg,
+      if (beratBersihKg != null) 'berat_bersih_kg': beratBersihKg,
+      if (susutBuahKg != null) 'susut_buah_kg': susutBuahKg,
+      if (nilaiPotonganRp != null) 'nilai_potongan_rp': nilaiPotonganRp,
+      if (nilaiPotonganSortasiRp != null)
+        'nilai_potongan_sortasi_rp': nilaiPotonganSortasiRp,
+      if (totalNilaiJual != null) 'total_nilai_jual': totalNilaiJual,
       if (status != null) 'status': status,
-      if (beratKirimKg != null) 'berat_kirim_kg': beratKirimKg,
-      if (beratTimbangPabrikKg != null)
-        'berat_timbang_pabrik_kg': beratTimbangPabrikKg,
-      if (toleransiSusutPersen != null)
-        'toleransi_susut_persen': toleransiSusutPersen,
-      if (hargaPerKg != null) 'harga_per_kg': hargaPerKg,
-      if (potonganSortasiPersen != null)
-        'potongan_sortasi_persen': potonganSortasiPersen,
-      if (potonganSortasiKg != null) 'potongan_sortasi_kg': potonganSortasiKg,
-      if (potonganLainnyaNominal != null)
-        'potongan_lainnya_nominal': potonganLainnyaNominal,
-      if (catatanPotonganLainnya != null)
-        'catatan_potongan_lainnya': catatanPotonganLainnya,
-      if (totalNilaiPenjualan != null)
-        'total_nilai_penjualan': totalNilaiPenjualan,
+      if (catatan != null) 'catatan': catatan,
       if (createdBy != null) 'created_by': createdBy,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -4880,21 +5145,26 @@ class LocalPengirimanPabrikCompanion
     Value<DateTime>? localUpdatedAt,
     Value<DateTime?>? deletedAt,
     Value<String>? id,
-    Value<String>? noSpb,
+    Value<String>? kodePengiriman,
     Value<String>? pabrikId,
+    Value<String>? platNomor,
+    Value<String>? namaSopir,
     Value<DateTime>? tanggalKirim,
-    Value<String>? noKendaraan,
-    Value<String>? namaSupir,
+    Value<String>? beratDikirimKg,
+    Value<String?>? beratSampaiKg,
+    Value<String?>? beratDitolakKg,
+    Value<String?>? persentasePotonganPabrik,
+    Value<String?>? hargaJualPerKg,
+    Value<String?>? potonganLainnyaRp,
+    Value<String?>? potonganSortasiPerKg,
+    Value<String?>? beratDiterimaKg,
+    Value<String?>? beratBersihKg,
+    Value<String?>? susutBuahKg,
+    Value<String?>? nilaiPotonganRp,
+    Value<String?>? nilaiPotonganSortasiRp,
+    Value<String?>? totalNilaiJual,
     Value<String>? status,
-    Value<String>? beratKirimKg,
-    Value<String?>? beratTimbangPabrikKg,
-    Value<String?>? toleransiSusutPersen,
-    Value<String?>? hargaPerKg,
-    Value<String?>? potonganSortasiPersen,
-    Value<String?>? potonganSortasiKg,
-    Value<String?>? potonganLainnyaNominal,
-    Value<String?>? catatanPotonganLainnya,
-    Value<String?>? totalNilaiPenjualan,
+    Value<String?>? catatan,
     Value<String?>? createdBy,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -4906,24 +5176,28 @@ class LocalPengirimanPabrikCompanion
       localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       id: id ?? this.id,
-      noSpb: noSpb ?? this.noSpb,
+      kodePengiriman: kodePengiriman ?? this.kodePengiriman,
       pabrikId: pabrikId ?? this.pabrikId,
+      platNomor: platNomor ?? this.platNomor,
+      namaSopir: namaSopir ?? this.namaSopir,
       tanggalKirim: tanggalKirim ?? this.tanggalKirim,
-      noKendaraan: noKendaraan ?? this.noKendaraan,
-      namaSupir: namaSupir ?? this.namaSupir,
+      beratDikirimKg: beratDikirimKg ?? this.beratDikirimKg,
+      beratSampaiKg: beratSampaiKg ?? this.beratSampaiKg,
+      beratDitolakKg: beratDitolakKg ?? this.beratDitolakKg,
+      persentasePotonganPabrik:
+          persentasePotonganPabrik ?? this.persentasePotonganPabrik,
+      hargaJualPerKg: hargaJualPerKg ?? this.hargaJualPerKg,
+      potonganLainnyaRp: potonganLainnyaRp ?? this.potonganLainnyaRp,
+      potonganSortasiPerKg: potonganSortasiPerKg ?? this.potonganSortasiPerKg,
+      beratDiterimaKg: beratDiterimaKg ?? this.beratDiterimaKg,
+      beratBersihKg: beratBersihKg ?? this.beratBersihKg,
+      susutBuahKg: susutBuahKg ?? this.susutBuahKg,
+      nilaiPotonganRp: nilaiPotonganRp ?? this.nilaiPotonganRp,
+      nilaiPotonganSortasiRp:
+          nilaiPotonganSortasiRp ?? this.nilaiPotonganSortasiRp,
+      totalNilaiJual: totalNilaiJual ?? this.totalNilaiJual,
       status: status ?? this.status,
-      beratKirimKg: beratKirimKg ?? this.beratKirimKg,
-      beratTimbangPabrikKg: beratTimbangPabrikKg ?? this.beratTimbangPabrikKg,
-      toleransiSusutPersen: toleransiSusutPersen ?? this.toleransiSusutPersen,
-      hargaPerKg: hargaPerKg ?? this.hargaPerKg,
-      potonganSortasiPersen:
-          potonganSortasiPersen ?? this.potonganSortasiPersen,
-      potonganSortasiKg: potonganSortasiKg ?? this.potonganSortasiKg,
-      potonganLainnyaNominal:
-          potonganLainnyaNominal ?? this.potonganLainnyaNominal,
-      catatanPotonganLainnya:
-          catatanPotonganLainnya ?? this.catatanPotonganLainnya,
-      totalNilaiPenjualan: totalNilaiPenjualan ?? this.totalNilaiPenjualan,
+      catatan: catatan ?? this.catatan,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -4949,62 +5223,71 @@ class LocalPengirimanPabrikCompanion
     if (id.present) {
       map['id'] = Variable<String>(id.value);
     }
-    if (noSpb.present) {
-      map['no_spb'] = Variable<String>(noSpb.value);
+    if (kodePengiriman.present) {
+      map['kode_pengiriman'] = Variable<String>(kodePengiriman.value);
     }
     if (pabrikId.present) {
       map['pabrik_id'] = Variable<String>(pabrikId.value);
     }
+    if (platNomor.present) {
+      map['plat_nomor'] = Variable<String>(platNomor.value);
+    }
+    if (namaSopir.present) {
+      map['nama_sopir'] = Variable<String>(namaSopir.value);
+    }
     if (tanggalKirim.present) {
       map['tanggal_kirim'] = Variable<DateTime>(tanggalKirim.value);
     }
-    if (noKendaraan.present) {
-      map['no_kendaraan'] = Variable<String>(noKendaraan.value);
+    if (beratDikirimKg.present) {
+      map['berat_dikirim_kg'] = Variable<String>(beratDikirimKg.value);
     }
-    if (namaSupir.present) {
-      map['nama_supir'] = Variable<String>(namaSupir.value);
+    if (beratSampaiKg.present) {
+      map['berat_sampai_kg'] = Variable<String>(beratSampaiKg.value);
+    }
+    if (beratDitolakKg.present) {
+      map['berat_ditolak_kg'] = Variable<String>(beratDitolakKg.value);
+    }
+    if (persentasePotonganPabrik.present) {
+      map['persentase_potongan_pabrik'] = Variable<String>(
+        persentasePotonganPabrik.value,
+      );
+    }
+    if (hargaJualPerKg.present) {
+      map['harga_jual_per_kg'] = Variable<String>(hargaJualPerKg.value);
+    }
+    if (potonganLainnyaRp.present) {
+      map['potongan_lainnya_rp'] = Variable<String>(potonganLainnyaRp.value);
+    }
+    if (potonganSortasiPerKg.present) {
+      map['potongan_sortasi_per_kg'] = Variable<String>(
+        potonganSortasiPerKg.value,
+      );
+    }
+    if (beratDiterimaKg.present) {
+      map['berat_diterima_kg'] = Variable<String>(beratDiterimaKg.value);
+    }
+    if (beratBersihKg.present) {
+      map['berat_bersih_kg'] = Variable<String>(beratBersihKg.value);
+    }
+    if (susutBuahKg.present) {
+      map['susut_buah_kg'] = Variable<String>(susutBuahKg.value);
+    }
+    if (nilaiPotonganRp.present) {
+      map['nilai_potongan_rp'] = Variable<String>(nilaiPotonganRp.value);
+    }
+    if (nilaiPotonganSortasiRp.present) {
+      map['nilai_potongan_sortasi_rp'] = Variable<String>(
+        nilaiPotonganSortasiRp.value,
+      );
+    }
+    if (totalNilaiJual.present) {
+      map['total_nilai_jual'] = Variable<String>(totalNilaiJual.value);
     }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
-    if (beratKirimKg.present) {
-      map['berat_kirim_kg'] = Variable<String>(beratKirimKg.value);
-    }
-    if (beratTimbangPabrikKg.present) {
-      map['berat_timbang_pabrik_kg'] = Variable<String>(
-        beratTimbangPabrikKg.value,
-      );
-    }
-    if (toleransiSusutPersen.present) {
-      map['toleransi_susut_persen'] = Variable<String>(
-        toleransiSusutPersen.value,
-      );
-    }
-    if (hargaPerKg.present) {
-      map['harga_per_kg'] = Variable<String>(hargaPerKg.value);
-    }
-    if (potonganSortasiPersen.present) {
-      map['potongan_sortasi_persen'] = Variable<String>(
-        potonganSortasiPersen.value,
-      );
-    }
-    if (potonganSortasiKg.present) {
-      map['potongan_sortasi_kg'] = Variable<String>(potonganSortasiKg.value);
-    }
-    if (potonganLainnyaNominal.present) {
-      map['potongan_lainnya_nominal'] = Variable<String>(
-        potonganLainnyaNominal.value,
-      );
-    }
-    if (catatanPotonganLainnya.present) {
-      map['catatan_potongan_lainnya'] = Variable<String>(
-        catatanPotonganLainnya.value,
-      );
-    }
-    if (totalNilaiPenjualan.present) {
-      map['total_nilai_penjualan'] = Variable<String>(
-        totalNilaiPenjualan.value,
-      );
+    if (catatan.present) {
+      map['catatan'] = Variable<String>(catatan.value);
     }
     if (createdBy.present) {
       map['created_by'] = Variable<String>(createdBy.value);
@@ -5029,21 +5312,26 @@ class LocalPengirimanPabrikCompanion
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
-          ..write('noSpb: $noSpb, ')
+          ..write('kodePengiriman: $kodePengiriman, ')
           ..write('pabrikId: $pabrikId, ')
+          ..write('platNomor: $platNomor, ')
+          ..write('namaSopir: $namaSopir, ')
           ..write('tanggalKirim: $tanggalKirim, ')
-          ..write('noKendaraan: $noKendaraan, ')
-          ..write('namaSupir: $namaSupir, ')
+          ..write('beratDikirimKg: $beratDikirimKg, ')
+          ..write('beratSampaiKg: $beratSampaiKg, ')
+          ..write('beratDitolakKg: $beratDitolakKg, ')
+          ..write('persentasePotonganPabrik: $persentasePotonganPabrik, ')
+          ..write('hargaJualPerKg: $hargaJualPerKg, ')
+          ..write('potonganLainnyaRp: $potonganLainnyaRp, ')
+          ..write('potonganSortasiPerKg: $potonganSortasiPerKg, ')
+          ..write('beratDiterimaKg: $beratDiterimaKg, ')
+          ..write('beratBersihKg: $beratBersihKg, ')
+          ..write('susutBuahKg: $susutBuahKg, ')
+          ..write('nilaiPotonganRp: $nilaiPotonganRp, ')
+          ..write('nilaiPotonganSortasiRp: $nilaiPotonganSortasiRp, ')
+          ..write('totalNilaiJual: $totalNilaiJual, ')
           ..write('status: $status, ')
-          ..write('beratKirimKg: $beratKirimKg, ')
-          ..write('beratTimbangPabrikKg: $beratTimbangPabrikKg, ')
-          ..write('toleransiSusutPersen: $toleransiSusutPersen, ')
-          ..write('hargaPerKg: $hargaPerKg, ')
-          ..write('potonganSortasiPersen: $potonganSortasiPersen, ')
-          ..write('potonganSortasiKg: $potonganSortasiKg, ')
-          ..write('potonganLainnyaNominal: $potonganLainnyaNominal, ')
-          ..write('catatanPotonganLainnya: $catatanPotonganLainnya, ')
-          ..write('totalNilaiPenjualan: $totalNilaiPenjualan, ')
+          ..write('catatan: $catatan, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -5124,10 +5412,6 @@ class $LocalJenisPengeluaranTable extends LocalJenisPengeluaran
     'nama',
     aliasedName,
     false,
-    additionalChecks: GeneratedColumn.checkTextLength(
-      minTextLength: 1,
-      maxTextLength: 50,
-    ),
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
@@ -5263,16 +5547,16 @@ class $LocalJenisPengeluaranTable extends LocalJenisPengeluaran
 
 class LocalJenisPengeluaranData extends DataClass
     implements Insertable<LocalJenisPengeluaranData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final int id;
   final String nama;
@@ -5592,6 +5876,17 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _tanggalPengeluaranMeta =
+      const VerificationMeta('tanggalPengeluaran');
+  @override
+  late final GeneratedColumn<DateTime> tanggalPengeluaran =
+      GeneratedColumn<DateTime>(
+        'tanggal_pengeluaran',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
   static const VerificationMeta _jenisPengeluaranIdMeta =
       const VerificationMeta('jenisPengeluaranId');
   @override
@@ -5602,34 +5897,23 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _nominalMeta = const VerificationMeta(
-    'nominal',
-  );
-  @override
-  late final GeneratedColumn<String> nominal = GeneratedColumn<String>(
-    'nominal',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _tanggalMeta = const VerificationMeta(
-    'tanggal',
-  );
-  @override
-  late final GeneratedColumn<DateTime> tanggal = GeneratedColumn<DateTime>(
-    'tanggal',
-    aliasedName,
-    false,
-    type: DriftSqlType.dateTime,
-    requiredDuringInsert: true,
-  );
   static const VerificationMeta _keteranganMeta = const VerificationMeta(
     'keterangan',
   );
   @override
   late final GeneratedColumn<String> keterangan = GeneratedColumn<String>(
     'keterangan',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nominalMeta = const VerificationMeta(
+    'nominal',
+  );
+  @override
+  late final GeneratedColumn<String> nominal = GeneratedColumn<String>(
+    'nominal',
     aliasedName,
     false,
     type: DriftSqlType.string,
@@ -5646,27 +5930,6 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     defaultValue: const Constant('tunai'),
-  );
-  static const VerificationMeta _statusMeta = const VerificationMeta('status');
-  @override
-  late final GeneratedColumn<String> status = GeneratedColumn<String>(
-    'status',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    defaultValue: const Constant('aktif'),
-  );
-  static const VerificationMeta _alasanBatalMeta = const VerificationMeta(
-    'alasanBatal',
-  );
-  @override
-  late final GeneratedColumn<String> alasanBatal = GeneratedColumn<String>(
-    'alasan_batal',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
   );
   static const VerificationMeta _createdByMeta = const VerificationMeta(
     'createdBy',
@@ -5710,13 +5973,11 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     localUpdatedAt,
     deletedAt,
     id,
+    tanggalPengeluaran,
     jenisPengeluaranId,
-    nominal,
-    tanggal,
     keterangan,
+    nominal,
     metodePembayaran,
-    status,
-    alasanBatal,
     createdBy,
     createdAt,
     updatedAt,
@@ -5765,6 +6026,17 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     } else if (isInserting) {
       context.missing(_idMeta);
     }
+    if (data.containsKey('tanggal_pengeluaran')) {
+      context.handle(
+        _tanggalPengeluaranMeta,
+        tanggalPengeluaran.isAcceptableOrUnknown(
+          data['tanggal_pengeluaran']!,
+          _tanggalPengeluaranMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_tanggalPengeluaranMeta);
+    }
     if (data.containsKey('jenis_pengeluaran_id')) {
       context.handle(
         _jenisPengeluaranIdMeta,
@@ -5776,6 +6048,12 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     } else if (isInserting) {
       context.missing(_jenisPengeluaranIdMeta);
     }
+    if (data.containsKey('keterangan')) {
+      context.handle(
+        _keteranganMeta,
+        keterangan.isAcceptableOrUnknown(data['keterangan']!, _keteranganMeta),
+      );
+    }
     if (data.containsKey('nominal')) {
       context.handle(
         _nominalMeta,
@@ -5784,43 +6062,12 @@ class $LocalPengeluaranTable extends LocalPengeluaran
     } else if (isInserting) {
       context.missing(_nominalMeta);
     }
-    if (data.containsKey('tanggal')) {
-      context.handle(
-        _tanggalMeta,
-        tanggal.isAcceptableOrUnknown(data['tanggal']!, _tanggalMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_tanggalMeta);
-    }
-    if (data.containsKey('keterangan')) {
-      context.handle(
-        _keteranganMeta,
-        keterangan.isAcceptableOrUnknown(data['keterangan']!, _keteranganMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_keteranganMeta);
-    }
     if (data.containsKey('metode_pembayaran')) {
       context.handle(
         _metodePembayaranMeta,
         metodePembayaran.isAcceptableOrUnknown(
           data['metode_pembayaran']!,
           _metodePembayaranMeta,
-        ),
-      );
-    }
-    if (data.containsKey('status')) {
-      context.handle(
-        _statusMeta,
-        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
-      );
-    }
-    if (data.containsKey('alasan_batal')) {
-      context.handle(
-        _alasanBatalMeta,
-        alasanBatal.isAcceptableOrUnknown(
-          data['alasan_batal']!,
-          _alasanBatalMeta,
         ),
       );
     }
@@ -5871,34 +6118,26 @@ class $LocalPengeluaranTable extends LocalPengeluaran
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      tanggalPengeluaran: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}tanggal_pengeluaran'],
+      )!,
       jenisPengeluaranId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}jenis_pengeluaran_id'],
       )!,
-      nominal: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}nominal'],
-      )!,
-      tanggal: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}tanggal'],
-      )!,
       keterangan: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}keterangan'],
+      ),
+      nominal: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nominal'],
       )!,
       metodePembayaran: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}metode_pembayaran'],
       )!,
-      status: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}status'],
-      )!,
-      alasanBatal: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}alasan_batal'],
-      ),
       createdBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}created_by'],
@@ -5922,25 +6161,23 @@ class $LocalPengeluaranTable extends LocalPengeluaran
 
 class LocalPengeluaranData extends DataClass
     implements Insertable<LocalPengeluaranData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
+  final DateTime tanggalPengeluaran;
   final int jenisPengeluaranId;
+  final String? keterangan;
   final String nominal;
-  final DateTime tanggal;
-  final String keterangan;
   final String metodePembayaran;
-  final String status;
-  final String? alasanBatal;
   final String? createdBy;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -5950,13 +6187,11 @@ class LocalPengeluaranData extends DataClass
     required this.localUpdatedAt,
     this.deletedAt,
     required this.id,
+    required this.tanggalPengeluaran,
     required this.jenisPengeluaranId,
+    this.keterangan,
     required this.nominal,
-    required this.tanggal,
-    required this.keterangan,
     required this.metodePembayaran,
-    required this.status,
-    this.alasanBatal,
     this.createdBy,
     required this.createdAt,
     required this.updatedAt,
@@ -5973,15 +6208,13 @@ class LocalPengeluaranData extends DataClass
       map['deleted_at'] = Variable<DateTime>(deletedAt);
     }
     map['id'] = Variable<String>(id);
+    map['tanggal_pengeluaran'] = Variable<DateTime>(tanggalPengeluaran);
     map['jenis_pengeluaran_id'] = Variable<int>(jenisPengeluaranId);
-    map['nominal'] = Variable<String>(nominal);
-    map['tanggal'] = Variable<DateTime>(tanggal);
-    map['keterangan'] = Variable<String>(keterangan);
-    map['metode_pembayaran'] = Variable<String>(metodePembayaran);
-    map['status'] = Variable<String>(status);
-    if (!nullToAbsent || alasanBatal != null) {
-      map['alasan_batal'] = Variable<String>(alasanBatal);
+    if (!nullToAbsent || keterangan != null) {
+      map['keterangan'] = Variable<String>(keterangan);
     }
+    map['nominal'] = Variable<String>(nominal);
+    map['metode_pembayaran'] = Variable<String>(metodePembayaran);
     if (!nullToAbsent || createdBy != null) {
       map['created_by'] = Variable<String>(createdBy);
     }
@@ -6001,15 +6234,13 @@ class LocalPengeluaranData extends DataClass
           ? const Value.absent()
           : Value(deletedAt),
       id: Value(id),
+      tanggalPengeluaran: Value(tanggalPengeluaran),
       jenisPengeluaranId: Value(jenisPengeluaranId),
-      nominal: Value(nominal),
-      tanggal: Value(tanggal),
-      keterangan: Value(keterangan),
-      metodePembayaran: Value(metodePembayaran),
-      status: Value(status),
-      alasanBatal: alasanBatal == null && nullToAbsent
+      keterangan: keterangan == null && nullToAbsent
           ? const Value.absent()
-          : Value(alasanBatal),
+          : Value(keterangan),
+      nominal: Value(nominal),
+      metodePembayaran: Value(metodePembayaran),
       createdBy: createdBy == null && nullToAbsent
           ? const Value.absent()
           : Value(createdBy),
@@ -6029,13 +6260,13 @@ class LocalPengeluaranData extends DataClass
       localUpdatedAt: serializer.fromJson<DateTime>(json['localUpdatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       id: serializer.fromJson<String>(json['id']),
+      tanggalPengeluaran: serializer.fromJson<DateTime>(
+        json['tanggalPengeluaran'],
+      ),
       jenisPengeluaranId: serializer.fromJson<int>(json['jenisPengeluaranId']),
+      keterangan: serializer.fromJson<String?>(json['keterangan']),
       nominal: serializer.fromJson<String>(json['nominal']),
-      tanggal: serializer.fromJson<DateTime>(json['tanggal']),
-      keterangan: serializer.fromJson<String>(json['keterangan']),
       metodePembayaran: serializer.fromJson<String>(json['metodePembayaran']),
-      status: serializer.fromJson<String>(json['status']),
-      alasanBatal: serializer.fromJson<String?>(json['alasanBatal']),
       createdBy: serializer.fromJson<String?>(json['createdBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -6050,13 +6281,11 @@ class LocalPengeluaranData extends DataClass
       'localUpdatedAt': serializer.toJson<DateTime>(localUpdatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'id': serializer.toJson<String>(id),
+      'tanggalPengeluaran': serializer.toJson<DateTime>(tanggalPengeluaran),
       'jenisPengeluaranId': serializer.toJson<int>(jenisPengeluaranId),
+      'keterangan': serializer.toJson<String?>(keterangan),
       'nominal': serializer.toJson<String>(nominal),
-      'tanggal': serializer.toJson<DateTime>(tanggal),
-      'keterangan': serializer.toJson<String>(keterangan),
       'metodePembayaran': serializer.toJson<String>(metodePembayaran),
-      'status': serializer.toJson<String>(status),
-      'alasanBatal': serializer.toJson<String?>(alasanBatal),
       'createdBy': serializer.toJson<String?>(createdBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -6069,13 +6298,11 @@ class LocalPengeluaranData extends DataClass
     DateTime? localUpdatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
     String? id,
+    DateTime? tanggalPengeluaran,
     int? jenisPengeluaranId,
+    Value<String?> keterangan = const Value.absent(),
     String? nominal,
-    DateTime? tanggal,
-    String? keterangan,
     String? metodePembayaran,
-    String? status,
-    Value<String?> alasanBatal = const Value.absent(),
     Value<String?> createdBy = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -6085,13 +6312,11 @@ class LocalPengeluaranData extends DataClass
     localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
     id: id ?? this.id,
+    tanggalPengeluaran: tanggalPengeluaran ?? this.tanggalPengeluaran,
     jenisPengeluaranId: jenisPengeluaranId ?? this.jenisPengeluaranId,
+    keterangan: keterangan.present ? keterangan.value : this.keterangan,
     nominal: nominal ?? this.nominal,
-    tanggal: tanggal ?? this.tanggal,
-    keterangan: keterangan ?? this.keterangan,
     metodePembayaran: metodePembayaran ?? this.metodePembayaran,
-    status: status ?? this.status,
-    alasanBatal: alasanBatal.present ? alasanBatal.value : this.alasanBatal,
     createdBy: createdBy.present ? createdBy.value : this.createdBy,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -6105,21 +6330,19 @@ class LocalPengeluaranData extends DataClass
           : this.localUpdatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
       id: data.id.present ? data.id.value : this.id,
+      tanggalPengeluaran: data.tanggalPengeluaran.present
+          ? data.tanggalPengeluaran.value
+          : this.tanggalPengeluaran,
       jenisPengeluaranId: data.jenisPengeluaranId.present
           ? data.jenisPengeluaranId.value
           : this.jenisPengeluaranId,
-      nominal: data.nominal.present ? data.nominal.value : this.nominal,
-      tanggal: data.tanggal.present ? data.tanggal.value : this.tanggal,
       keterangan: data.keterangan.present
           ? data.keterangan.value
           : this.keterangan,
+      nominal: data.nominal.present ? data.nominal.value : this.nominal,
       metodePembayaran: data.metodePembayaran.present
           ? data.metodePembayaran.value
           : this.metodePembayaran,
-      status: data.status.present ? data.status.value : this.status,
-      alasanBatal: data.alasanBatal.present
-          ? data.alasanBatal.value
-          : this.alasanBatal,
       createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -6134,13 +6357,11 @@ class LocalPengeluaranData extends DataClass
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
+          ..write('tanggalPengeluaran: $tanggalPengeluaran, ')
           ..write('jenisPengeluaranId: $jenisPengeluaranId, ')
-          ..write('nominal: $nominal, ')
-          ..write('tanggal: $tanggal, ')
           ..write('keterangan: $keterangan, ')
+          ..write('nominal: $nominal, ')
           ..write('metodePembayaran: $metodePembayaran, ')
-          ..write('status: $status, ')
-          ..write('alasanBatal: $alasanBatal, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
@@ -6155,13 +6376,11 @@ class LocalPengeluaranData extends DataClass
     localUpdatedAt,
     deletedAt,
     id,
+    tanggalPengeluaran,
     jenisPengeluaranId,
-    nominal,
-    tanggal,
     keterangan,
+    nominal,
     metodePembayaran,
-    status,
-    alasanBatal,
     createdBy,
     createdAt,
     updatedAt,
@@ -6175,13 +6394,11 @@ class LocalPengeluaranData extends DataClass
           other.localUpdatedAt == this.localUpdatedAt &&
           other.deletedAt == this.deletedAt &&
           other.id == this.id &&
+          other.tanggalPengeluaran == this.tanggalPengeluaran &&
           other.jenisPengeluaranId == this.jenisPengeluaranId &&
-          other.nominal == this.nominal &&
-          other.tanggal == this.tanggal &&
           other.keterangan == this.keterangan &&
+          other.nominal == this.nominal &&
           other.metodePembayaran == this.metodePembayaran &&
-          other.status == this.status &&
-          other.alasanBatal == this.alasanBatal &&
           other.createdBy == this.createdBy &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
@@ -6193,13 +6410,11 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
   final Value<DateTime> localUpdatedAt;
   final Value<DateTime?> deletedAt;
   final Value<String> id;
+  final Value<DateTime> tanggalPengeluaran;
   final Value<int> jenisPengeluaranId;
+  final Value<String?> keterangan;
   final Value<String> nominal;
-  final Value<DateTime> tanggal;
-  final Value<String> keterangan;
   final Value<String> metodePembayaran;
-  final Value<String> status;
-  final Value<String?> alasanBatal;
   final Value<String?> createdBy;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -6210,13 +6425,11 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
     this.localUpdatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.id = const Value.absent(),
+    this.tanggalPengeluaran = const Value.absent(),
     this.jenisPengeluaranId = const Value.absent(),
-    this.nominal = const Value.absent(),
-    this.tanggal = const Value.absent(),
     this.keterangan = const Value.absent(),
+    this.nominal = const Value.absent(),
     this.metodePembayaran = const Value.absent(),
-    this.status = const Value.absent(),
-    this.alasanBatal = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -6228,35 +6441,30 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
     this.localUpdatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     required String id,
+    required DateTime tanggalPengeluaran,
     required int jenisPengeluaranId,
+    this.keterangan = const Value.absent(),
     required String nominal,
-    required DateTime tanggal,
-    required String keterangan,
     this.metodePembayaran = const Value.absent(),
-    this.status = const Value.absent(),
-    this.alasanBatal = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
+       tanggalPengeluaran = Value(tanggalPengeluaran),
        jenisPengeluaranId = Value(jenisPengeluaranId),
-       nominal = Value(nominal),
-       tanggal = Value(tanggal),
-       keterangan = Value(keterangan);
+       nominal = Value(nominal);
   static Insertable<LocalPengeluaranData> custom({
     Expression<bool>? isSynced,
     Expression<String>? deviceId,
     Expression<DateTime>? localUpdatedAt,
     Expression<DateTime>? deletedAt,
     Expression<String>? id,
+    Expression<DateTime>? tanggalPengeluaran,
     Expression<int>? jenisPengeluaranId,
-    Expression<String>? nominal,
-    Expression<DateTime>? tanggal,
     Expression<String>? keterangan,
+    Expression<String>? nominal,
     Expression<String>? metodePembayaran,
-    Expression<String>? status,
-    Expression<String>? alasanBatal,
     Expression<String>? createdBy,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -6268,14 +6476,12 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
       if (localUpdatedAt != null) 'local_updated_at': localUpdatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (id != null) 'id': id,
+      if (tanggalPengeluaran != null) 'tanggal_pengeluaran': tanggalPengeluaran,
       if (jenisPengeluaranId != null)
         'jenis_pengeluaran_id': jenisPengeluaranId,
-      if (nominal != null) 'nominal': nominal,
-      if (tanggal != null) 'tanggal': tanggal,
       if (keterangan != null) 'keterangan': keterangan,
+      if (nominal != null) 'nominal': nominal,
       if (metodePembayaran != null) 'metode_pembayaran': metodePembayaran,
-      if (status != null) 'status': status,
-      if (alasanBatal != null) 'alasan_batal': alasanBatal,
       if (createdBy != null) 'created_by': createdBy,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -6289,13 +6495,11 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
     Value<DateTime>? localUpdatedAt,
     Value<DateTime?>? deletedAt,
     Value<String>? id,
+    Value<DateTime>? tanggalPengeluaran,
     Value<int>? jenisPengeluaranId,
+    Value<String?>? keterangan,
     Value<String>? nominal,
-    Value<DateTime>? tanggal,
-    Value<String>? keterangan,
     Value<String>? metodePembayaran,
-    Value<String>? status,
-    Value<String?>? alasanBatal,
     Value<String?>? createdBy,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
@@ -6307,13 +6511,11 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
       localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       id: id ?? this.id,
+      tanggalPengeluaran: tanggalPengeluaran ?? this.tanggalPengeluaran,
       jenisPengeluaranId: jenisPengeluaranId ?? this.jenisPengeluaranId,
-      nominal: nominal ?? this.nominal,
-      tanggal: tanggal ?? this.tanggal,
       keterangan: keterangan ?? this.keterangan,
+      nominal: nominal ?? this.nominal,
       metodePembayaran: metodePembayaran ?? this.metodePembayaran,
-      status: status ?? this.status,
-      alasanBatal: alasanBatal ?? this.alasanBatal,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -6339,26 +6541,20 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
     if (id.present) {
       map['id'] = Variable<String>(id.value);
     }
+    if (tanggalPengeluaran.present) {
+      map['tanggal_pengeluaran'] = Variable<DateTime>(tanggalPengeluaran.value);
+    }
     if (jenisPengeluaranId.present) {
       map['jenis_pengeluaran_id'] = Variable<int>(jenisPengeluaranId.value);
-    }
-    if (nominal.present) {
-      map['nominal'] = Variable<String>(nominal.value);
-    }
-    if (tanggal.present) {
-      map['tanggal'] = Variable<DateTime>(tanggal.value);
     }
     if (keterangan.present) {
       map['keterangan'] = Variable<String>(keterangan.value);
     }
+    if (nominal.present) {
+      map['nominal'] = Variable<String>(nominal.value);
+    }
     if (metodePembayaran.present) {
       map['metode_pembayaran'] = Variable<String>(metodePembayaran.value);
-    }
-    if (status.present) {
-      map['status'] = Variable<String>(status.value);
-    }
-    if (alasanBatal.present) {
-      map['alasan_batal'] = Variable<String>(alasanBatal.value);
     }
     if (createdBy.present) {
       map['created_by'] = Variable<String>(createdBy.value);
@@ -6383,13 +6579,11 @@ class LocalPengeluaranCompanion extends UpdateCompanion<LocalPengeluaranData> {
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
+          ..write('tanggalPengeluaran: $tanggalPengeluaran, ')
           ..write('jenisPengeluaranId: $jenisPengeluaranId, ')
-          ..write('nominal: $nominal, ')
-          ..write('tanggal: $tanggal, ')
           ..write('keterangan: $keterangan, ')
+          ..write('nominal: $nominal, ')
           ..write('metodePembayaran: $metodePembayaran, ')
-          ..write('status: $status, ')
-          ..write('alasanBatal: $alasanBatal, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -6464,17 +6658,6 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _nominalMeta = const VerificationMeta(
-    'nominal',
-  );
-  @override
-  late final GeneratedColumn<String> nominal = GeneratedColumn<String>(
-    'nominal',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
   static const VerificationMeta _tanggalMeta = const VerificationMeta(
     'tanggal',
   );
@@ -6486,33 +6669,23 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _nominalMeta = const VerificationMeta(
+    'nominal',
+  );
+  @override
+  late final GeneratedColumn<String> nominal = GeneratedColumn<String>(
+    'nominal',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
   static const VerificationMeta _keteranganMeta = const VerificationMeta(
     'keterangan',
   );
   @override
   late final GeneratedColumn<String> keterangan = GeneratedColumn<String>(
     'keterangan',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _statusMeta = const VerificationMeta('status');
-  @override
-  late final GeneratedColumn<String> status = GeneratedColumn<String>(
-    'status',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-    defaultValue: const Constant('aktif'),
-  );
-  static const VerificationMeta _alasanBatalMeta = const VerificationMeta(
-    'alasanBatal',
-  );
-  @override
-  late final GeneratedColumn<String> alasanBatal = GeneratedColumn<String>(
-    'alasan_batal',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -6541,18 +6714,6 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
-  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
-    'updatedAt',
-  );
-  @override
-  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
-    'updated_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.dateTime,
-    requiredDuringInsert: false,
-    defaultValue: currentDateAndTime,
-  );
   @override
   List<GeneratedColumn> get $columns => [
     isSynced,
@@ -6560,14 +6721,11 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
     localUpdatedAt,
     deletedAt,
     id,
-    nominal,
     tanggal,
+    nominal,
     keterangan,
-    status,
-    alasanBatal,
     createdBy,
     createdAt,
-    updatedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6613,14 +6771,6 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
     } else if (isInserting) {
       context.missing(_idMeta);
     }
-    if (data.containsKey('nominal')) {
-      context.handle(
-        _nominalMeta,
-        nominal.isAcceptableOrUnknown(data['nominal']!, _nominalMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_nominalMeta);
-    }
     if (data.containsKey('tanggal')) {
       context.handle(
         _tanggalMeta,
@@ -6629,25 +6779,18 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
     } else if (isInserting) {
       context.missing(_tanggalMeta);
     }
+    if (data.containsKey('nominal')) {
+      context.handle(
+        _nominalMeta,
+        nominal.isAcceptableOrUnknown(data['nominal']!, _nominalMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nominalMeta);
+    }
     if (data.containsKey('keterangan')) {
       context.handle(
         _keteranganMeta,
         keterangan.isAcceptableOrUnknown(data['keterangan']!, _keteranganMeta),
-      );
-    }
-    if (data.containsKey('status')) {
-      context.handle(
-        _statusMeta,
-        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
-      );
-    }
-    if (data.containsKey('alasan_batal')) {
-      context.handle(
-        _alasanBatalMeta,
-        alasanBatal.isAcceptableOrUnknown(
-          data['alasan_batal']!,
-          _alasanBatalMeta,
-        ),
       );
     }
     if (data.containsKey('created_by')) {
@@ -6660,12 +6803,6 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
       context.handle(
         _createdAtMeta,
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
-      );
-    }
-    if (data.containsKey('updated_at')) {
-      context.handle(
-        _updatedAtMeta,
-        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
       );
     }
     return context;
@@ -6697,25 +6834,17 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
-      nominal: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}nominal'],
-      )!,
       tanggal: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}tanggal'],
       )!,
+      nominal: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}nominal'],
+      )!,
       keterangan: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}keterangan'],
-      ),
-      status: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}status'],
-      )!,
-      alasanBatal: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}alasan_batal'],
       ),
       createdBy: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -6724,10 +6853,6 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
-      )!,
-      updatedAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}updated_at'],
       )!,
     );
   }
@@ -6740,40 +6865,34 @@ class $LocalTopupSaldoTable extends LocalTopupSaldo
 
 class LocalTopupSaldoData extends DataClass
     implements Insertable<LocalTopupSaldoData> {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   final bool isSynced;
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   final String? deviceId;
 
-  /// Waktu terakhir data diupdate secara lokal
+  /// Timestamp of the latest local modification.
   final DateTime localUpdatedAt;
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   final DateTime? deletedAt;
   final String id;
-  final String nominal;
   final DateTime tanggal;
+  final String nominal;
   final String? keterangan;
-  final String status;
-  final String? alasanBatal;
   final String? createdBy;
   final DateTime createdAt;
-  final DateTime updatedAt;
   const LocalTopupSaldoData({
     required this.isSynced,
     this.deviceId,
     required this.localUpdatedAt,
     this.deletedAt,
     required this.id,
-    required this.nominal,
     required this.tanggal,
+    required this.nominal,
     this.keterangan,
-    required this.status,
-    this.alasanBatal,
     this.createdBy,
     required this.createdAt,
-    required this.updatedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -6787,20 +6906,15 @@ class LocalTopupSaldoData extends DataClass
       map['deleted_at'] = Variable<DateTime>(deletedAt);
     }
     map['id'] = Variable<String>(id);
-    map['nominal'] = Variable<String>(nominal);
     map['tanggal'] = Variable<DateTime>(tanggal);
+    map['nominal'] = Variable<String>(nominal);
     if (!nullToAbsent || keterangan != null) {
       map['keterangan'] = Variable<String>(keterangan);
-    }
-    map['status'] = Variable<String>(status);
-    if (!nullToAbsent || alasanBatal != null) {
-      map['alasan_batal'] = Variable<String>(alasanBatal);
     }
     if (!nullToAbsent || createdBy != null) {
       map['created_by'] = Variable<String>(createdBy);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
-    map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
 
@@ -6815,20 +6929,15 @@ class LocalTopupSaldoData extends DataClass
           ? const Value.absent()
           : Value(deletedAt),
       id: Value(id),
-      nominal: Value(nominal),
       tanggal: Value(tanggal),
+      nominal: Value(nominal),
       keterangan: keterangan == null && nullToAbsent
           ? const Value.absent()
           : Value(keterangan),
-      status: Value(status),
-      alasanBatal: alasanBatal == null && nullToAbsent
-          ? const Value.absent()
-          : Value(alasanBatal),
       createdBy: createdBy == null && nullToAbsent
           ? const Value.absent()
           : Value(createdBy),
       createdAt: Value(createdAt),
-      updatedAt: Value(updatedAt),
     );
   }
 
@@ -6843,14 +6952,11 @@ class LocalTopupSaldoData extends DataClass
       localUpdatedAt: serializer.fromJson<DateTime>(json['localUpdatedAt']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
       id: serializer.fromJson<String>(json['id']),
-      nominal: serializer.fromJson<String>(json['nominal']),
       tanggal: serializer.fromJson<DateTime>(json['tanggal']),
+      nominal: serializer.fromJson<String>(json['nominal']),
       keterangan: serializer.fromJson<String?>(json['keterangan']),
-      status: serializer.fromJson<String>(json['status']),
-      alasanBatal: serializer.fromJson<String?>(json['alasanBatal']),
       createdBy: serializer.fromJson<String?>(json['createdBy']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
   @override
@@ -6862,14 +6968,11 @@ class LocalTopupSaldoData extends DataClass
       'localUpdatedAt': serializer.toJson<DateTime>(localUpdatedAt),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
       'id': serializer.toJson<String>(id),
-      'nominal': serializer.toJson<String>(nominal),
       'tanggal': serializer.toJson<DateTime>(tanggal),
+      'nominal': serializer.toJson<String>(nominal),
       'keterangan': serializer.toJson<String?>(keterangan),
-      'status': serializer.toJson<String>(status),
-      'alasanBatal': serializer.toJson<String?>(alasanBatal),
       'createdBy': serializer.toJson<String?>(createdBy),
       'createdAt': serializer.toJson<DateTime>(createdAt),
-      'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
 
@@ -6879,28 +6982,22 @@ class LocalTopupSaldoData extends DataClass
     DateTime? localUpdatedAt,
     Value<DateTime?> deletedAt = const Value.absent(),
     String? id,
-    String? nominal,
     DateTime? tanggal,
+    String? nominal,
     Value<String?> keterangan = const Value.absent(),
-    String? status,
-    Value<String?> alasanBatal = const Value.absent(),
     Value<String?> createdBy = const Value.absent(),
     DateTime? createdAt,
-    DateTime? updatedAt,
   }) => LocalTopupSaldoData(
     isSynced: isSynced ?? this.isSynced,
     deviceId: deviceId.present ? deviceId.value : this.deviceId,
     localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
     id: id ?? this.id,
-    nominal: nominal ?? this.nominal,
     tanggal: tanggal ?? this.tanggal,
+    nominal: nominal ?? this.nominal,
     keterangan: keterangan.present ? keterangan.value : this.keterangan,
-    status: status ?? this.status,
-    alasanBatal: alasanBatal.present ? alasanBatal.value : this.alasanBatal,
     createdBy: createdBy.present ? createdBy.value : this.createdBy,
     createdAt: createdAt ?? this.createdAt,
-    updatedAt: updatedAt ?? this.updatedAt,
   );
   LocalTopupSaldoData copyWithCompanion(LocalTopupSaldoCompanion data) {
     return LocalTopupSaldoData(
@@ -6911,18 +7008,13 @@ class LocalTopupSaldoData extends DataClass
           : this.localUpdatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
       id: data.id.present ? data.id.value : this.id,
-      nominal: data.nominal.present ? data.nominal.value : this.nominal,
       tanggal: data.tanggal.present ? data.tanggal.value : this.tanggal,
+      nominal: data.nominal.present ? data.nominal.value : this.nominal,
       keterangan: data.keterangan.present
           ? data.keterangan.value
           : this.keterangan,
-      status: data.status.present ? data.status.value : this.status,
-      alasanBatal: data.alasanBatal.present
-          ? data.alasanBatal.value
-          : this.alasanBatal,
       createdBy: data.createdBy.present ? data.createdBy.value : this.createdBy,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
-      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
 
@@ -6934,14 +7026,11 @@ class LocalTopupSaldoData extends DataClass
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
-          ..write('nominal: $nominal, ')
           ..write('tanggal: $tanggal, ')
+          ..write('nominal: $nominal, ')
           ..write('keterangan: $keterangan, ')
-          ..write('status: $status, ')
-          ..write('alasanBatal: $alasanBatal, ')
           ..write('createdBy: $createdBy, ')
-          ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt')
+          ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
@@ -6953,14 +7042,11 @@ class LocalTopupSaldoData extends DataClass
     localUpdatedAt,
     deletedAt,
     id,
-    nominal,
     tanggal,
+    nominal,
     keterangan,
-    status,
-    alasanBatal,
     createdBy,
     createdAt,
-    updatedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -6971,14 +7057,11 @@ class LocalTopupSaldoData extends DataClass
           other.localUpdatedAt == this.localUpdatedAt &&
           other.deletedAt == this.deletedAt &&
           other.id == this.id &&
-          other.nominal == this.nominal &&
           other.tanggal == this.tanggal &&
+          other.nominal == this.nominal &&
           other.keterangan == this.keterangan &&
-          other.status == this.status &&
-          other.alasanBatal == this.alasanBatal &&
           other.createdBy == this.createdBy &&
-          other.createdAt == this.createdAt &&
-          other.updatedAt == this.updatedAt);
+          other.createdAt == this.createdAt);
 }
 
 class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
@@ -6987,14 +7070,11 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
   final Value<DateTime> localUpdatedAt;
   final Value<DateTime?> deletedAt;
   final Value<String> id;
-  final Value<String> nominal;
   final Value<DateTime> tanggal;
+  final Value<String> nominal;
   final Value<String?> keterangan;
-  final Value<String> status;
-  final Value<String?> alasanBatal;
   final Value<String?> createdBy;
   final Value<DateTime> createdAt;
-  final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const LocalTopupSaldoCompanion({
     this.isSynced = const Value.absent(),
@@ -7002,14 +7082,11 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
     this.localUpdatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.id = const Value.absent(),
-    this.nominal = const Value.absent(),
     this.tanggal = const Value.absent(),
+    this.nominal = const Value.absent(),
     this.keterangan = const Value.absent(),
-    this.status = const Value.absent(),
-    this.alasanBatal = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
-    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalTopupSaldoCompanion.insert({
@@ -7018,32 +7095,26 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
     this.localUpdatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
     required String id,
-    required String nominal,
     required DateTime tanggal,
+    required String nominal,
     this.keterangan = const Value.absent(),
-    this.status = const Value.absent(),
-    this.alasanBatal = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.createdAt = const Value.absent(),
-    this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
-       nominal = Value(nominal),
-       tanggal = Value(tanggal);
+       tanggal = Value(tanggal),
+       nominal = Value(nominal);
   static Insertable<LocalTopupSaldoData> custom({
     Expression<bool>? isSynced,
     Expression<String>? deviceId,
     Expression<DateTime>? localUpdatedAt,
     Expression<DateTime>? deletedAt,
     Expression<String>? id,
-    Expression<String>? nominal,
     Expression<DateTime>? tanggal,
+    Expression<String>? nominal,
     Expression<String>? keterangan,
-    Expression<String>? status,
-    Expression<String>? alasanBatal,
     Expression<String>? createdBy,
     Expression<DateTime>? createdAt,
-    Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -7052,14 +7123,11 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
       if (localUpdatedAt != null) 'local_updated_at': localUpdatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (id != null) 'id': id,
-      if (nominal != null) 'nominal': nominal,
       if (tanggal != null) 'tanggal': tanggal,
+      if (nominal != null) 'nominal': nominal,
       if (keterangan != null) 'keterangan': keterangan,
-      if (status != null) 'status': status,
-      if (alasanBatal != null) 'alasan_batal': alasanBatal,
       if (createdBy != null) 'created_by': createdBy,
       if (createdAt != null) 'created_at': createdAt,
-      if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -7070,14 +7138,11 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
     Value<DateTime>? localUpdatedAt,
     Value<DateTime?>? deletedAt,
     Value<String>? id,
-    Value<String>? nominal,
     Value<DateTime>? tanggal,
+    Value<String>? nominal,
     Value<String?>? keterangan,
-    Value<String>? status,
-    Value<String?>? alasanBatal,
     Value<String?>? createdBy,
     Value<DateTime>? createdAt,
-    Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
     return LocalTopupSaldoCompanion(
@@ -7086,14 +7151,11 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
       localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
       id: id ?? this.id,
-      nominal: nominal ?? this.nominal,
       tanggal: tanggal ?? this.tanggal,
+      nominal: nominal ?? this.nominal,
       keterangan: keterangan ?? this.keterangan,
-      status: status ?? this.status,
-      alasanBatal: alasanBatal ?? this.alasanBatal,
       createdBy: createdBy ?? this.createdBy,
       createdAt: createdAt ?? this.createdAt,
-      updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -7116,29 +7178,20 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
     if (id.present) {
       map['id'] = Variable<String>(id.value);
     }
-    if (nominal.present) {
-      map['nominal'] = Variable<String>(nominal.value);
-    }
     if (tanggal.present) {
       map['tanggal'] = Variable<DateTime>(tanggal.value);
     }
+    if (nominal.present) {
+      map['nominal'] = Variable<String>(nominal.value);
+    }
     if (keterangan.present) {
       map['keterangan'] = Variable<String>(keterangan.value);
-    }
-    if (status.present) {
-      map['status'] = Variable<String>(status.value);
-    }
-    if (alasanBatal.present) {
-      map['alasan_batal'] = Variable<String>(alasanBatal.value);
     }
     if (createdBy.present) {
       map['created_by'] = Variable<String>(createdBy.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
-    }
-    if (updatedAt.present) {
-      map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -7154,14 +7207,11 @@ class LocalTopupSaldoCompanion extends UpdateCompanion<LocalTopupSaldoData> {
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('id: $id, ')
-          ..write('nominal: $nominal, ')
           ..write('tanggal: $tanggal, ')
+          ..write('nominal: $nominal, ')
           ..write('keterangan: $keterangan, ')
-          ..write('status: $status, ')
-          ..write('alasanBatal: $alasanBatal, ')
           ..write('createdBy: $createdBy, ')
           ..write('createdAt: $createdAt, ')
-          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -7828,9 +7878,9 @@ typedef $$LocalTransaksiTableCreateCompanionBuilder =
       required String penjualId,
       required DateTime tanggalTransaksi,
       Value<String> status,
-      Value<String?> alasanBatal,
       Value<String> jenisPembayaran,
       Value<String?> catatan,
+      Value<String?> alasanPembatalan,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -7847,9 +7897,9 @@ typedef $$LocalTransaksiTableUpdateCompanionBuilder =
       Value<String> penjualId,
       Value<DateTime> tanggalTransaksi,
       Value<String> status,
-      Value<String?> alasanBatal,
       Value<String> jenisPembayaran,
       Value<String?> catatan,
+      Value<String?> alasanPembatalan,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -7910,11 +7960,6 @@ class $$LocalTransaksiTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<String> get jenisPembayaran => $composableBuilder(
     column: $table.jenisPembayaran,
     builder: (column) => ColumnFilters(column),
@@ -7922,6 +7967,11 @@ class $$LocalTransaksiTableFilterComposer
 
   ColumnFilters<String> get catatan => $composableBuilder(
     column: $table.catatan,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get alasanPembatalan => $composableBuilder(
+    column: $table.alasanPembatalan,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7995,11 +8045,6 @@ class $$LocalTransaksiTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<String> get jenisPembayaran => $composableBuilder(
     column: $table.jenisPembayaran,
     builder: (column) => ColumnOrderings(column),
@@ -8007,6 +8052,11 @@ class $$LocalTransaksiTableOrderingComposer
 
   ColumnOrderings<String> get catatan => $composableBuilder(
     column: $table.catatan,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get alasanPembatalan => $composableBuilder(
+    column: $table.alasanPembatalan,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -8068,11 +8118,6 @@ class $$LocalTransaksiTableAnnotationComposer
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
-  GeneratedColumn<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
-    builder: (column) => column,
-  );
-
   GeneratedColumn<String> get jenisPembayaran => $composableBuilder(
     column: $table.jenisPembayaran,
     builder: (column) => column,
@@ -8080,6 +8125,11 @@ class $$LocalTransaksiTableAnnotationComposer
 
   GeneratedColumn<String> get catatan =>
       $composableBuilder(column: $table.catatan, builder: (column) => column);
+
+  GeneratedColumn<String> get alasanPembatalan => $composableBuilder(
+    column: $table.alasanPembatalan,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get createdBy =>
       $composableBuilder(column: $table.createdBy, builder: (column) => column);
@@ -8137,9 +8187,9 @@ class $$LocalTransaksiTableTableManager
                 Value<String> penjualId = const Value.absent(),
                 Value<DateTime> tanggalTransaksi = const Value.absent(),
                 Value<String> status = const Value.absent(),
-                Value<String?> alasanBatal = const Value.absent(),
                 Value<String> jenisPembayaran = const Value.absent(),
                 Value<String?> catatan = const Value.absent(),
+                Value<String?> alasanPembatalan = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -8154,9 +8204,9 @@ class $$LocalTransaksiTableTableManager
                 penjualId: penjualId,
                 tanggalTransaksi: tanggalTransaksi,
                 status: status,
-                alasanBatal: alasanBatal,
                 jenisPembayaran: jenisPembayaran,
                 catatan: catatan,
+                alasanPembatalan: alasanPembatalan,
                 createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -8173,9 +8223,9 @@ class $$LocalTransaksiTableTableManager
                 required String penjualId,
                 required DateTime tanggalTransaksi,
                 Value<String> status = const Value.absent(),
-                Value<String?> alasanBatal = const Value.absent(),
                 Value<String> jenisPembayaran = const Value.absent(),
                 Value<String?> catatan = const Value.absent(),
+                Value<String?> alasanPembatalan = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -8190,9 +8240,9 @@ class $$LocalTransaksiTableTableManager
                 penjualId: penjualId,
                 tanggalTransaksi: tanggalTransaksi,
                 status: status,
-                alasanBatal: alasanBatal,
                 jenisPembayaran: jenisPembayaran,
                 catatan: catatan,
+                alasanPembatalan: alasanPembatalan,
                 createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -8233,10 +8283,10 @@ typedef $$LocalTransaksiItemTableCreateCompanionBuilder =
       required String transaksiId,
       required int jenisBuahId,
       required String hargaPerKg,
-      required String beratKg,
-      Value<String?> beratKotorKg,
-      Value<String?> persenPotongan,
-      Value<String?> nilaiPotonganKg,
+      required String beratKotorKg,
+      Value<String> persentasePotongan,
+      required String beratBersihKg,
+      Value<String> nilaiPotonganRp,
       required String subtotal,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -8251,10 +8301,10 @@ typedef $$LocalTransaksiItemTableUpdateCompanionBuilder =
       Value<String> transaksiId,
       Value<int> jenisBuahId,
       Value<String> hargaPerKg,
-      Value<String> beratKg,
-      Value<String?> beratKotorKg,
-      Value<String?> persenPotongan,
-      Value<String?> nilaiPotonganKg,
+      Value<String> beratKotorKg,
+      Value<String> persentasePotongan,
+      Value<String> beratBersihKg,
+      Value<String> nilaiPotonganRp,
       Value<String> subtotal,
       Value<DateTime> createdAt,
       Value<int> rowid,
@@ -8309,23 +8359,23 @@ class $$LocalTransaksiItemTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get beratKg => $composableBuilder(
-    column: $table.beratKg,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<String> get beratKotorKg => $composableBuilder(
     column: $table.beratKotorKg,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get persenPotongan => $composableBuilder(
-    column: $table.persenPotongan,
+  ColumnFilters<String> get persentasePotongan => $composableBuilder(
+    column: $table.persentasePotongan,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get nilaiPotonganKg => $composableBuilder(
-    column: $table.nilaiPotonganKg,
+  ColumnFilters<String> get beratBersihKg => $composableBuilder(
+    column: $table.beratBersihKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nilaiPotonganRp => $composableBuilder(
+    column: $table.nilaiPotonganRp,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8389,23 +8439,23 @@ class $$LocalTransaksiItemTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get beratKg => $composableBuilder(
-    column: $table.beratKg,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<String> get beratKotorKg => $composableBuilder(
     column: $table.beratKotorKg,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get persenPotongan => $composableBuilder(
-    column: $table.persenPotongan,
+  ColumnOrderings<String> get persentasePotongan => $composableBuilder(
+    column: $table.persentasePotongan,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get nilaiPotonganKg => $composableBuilder(
-    column: $table.nilaiPotonganKg,
+  ColumnOrderings<String> get beratBersihKg => $composableBuilder(
+    column: $table.beratBersihKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nilaiPotonganRp => $composableBuilder(
+    column: $table.nilaiPotonganRp,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -8461,21 +8511,23 @@ class $$LocalTransaksiItemTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get beratKg =>
-      $composableBuilder(column: $table.beratKg, builder: (column) => column);
-
   GeneratedColumn<String> get beratKotorKg => $composableBuilder(
     column: $table.beratKotorKg,
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get persenPotongan => $composableBuilder(
-    column: $table.persenPotongan,
+  GeneratedColumn<String> get persentasePotongan => $composableBuilder(
+    column: $table.persentasePotongan,
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get nilaiPotonganKg => $composableBuilder(
-    column: $table.nilaiPotonganKg,
+  GeneratedColumn<String> get beratBersihKg => $composableBuilder(
+    column: $table.beratBersihKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nilaiPotonganRp => $composableBuilder(
+    column: $table.nilaiPotonganRp,
     builder: (column) => column,
   );
 
@@ -8534,10 +8586,10 @@ class $$LocalTransaksiItemTableTableManager
                 Value<String> transaksiId = const Value.absent(),
                 Value<int> jenisBuahId = const Value.absent(),
                 Value<String> hargaPerKg = const Value.absent(),
-                Value<String> beratKg = const Value.absent(),
-                Value<String?> beratKotorKg = const Value.absent(),
-                Value<String?> persenPotongan = const Value.absent(),
-                Value<String?> nilaiPotonganKg = const Value.absent(),
+                Value<String> beratKotorKg = const Value.absent(),
+                Value<String> persentasePotongan = const Value.absent(),
+                Value<String> beratBersihKg = const Value.absent(),
+                Value<String> nilaiPotonganRp = const Value.absent(),
                 Value<String> subtotal = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -8550,10 +8602,10 @@ class $$LocalTransaksiItemTableTableManager
                 transaksiId: transaksiId,
                 jenisBuahId: jenisBuahId,
                 hargaPerKg: hargaPerKg,
-                beratKg: beratKg,
                 beratKotorKg: beratKotorKg,
-                persenPotongan: persenPotongan,
-                nilaiPotonganKg: nilaiPotonganKg,
+                persentasePotongan: persentasePotongan,
+                beratBersihKg: beratBersihKg,
+                nilaiPotonganRp: nilaiPotonganRp,
                 subtotal: subtotal,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -8568,10 +8620,10 @@ class $$LocalTransaksiItemTableTableManager
                 required String transaksiId,
                 required int jenisBuahId,
                 required String hargaPerKg,
-                required String beratKg,
-                Value<String?> beratKotorKg = const Value.absent(),
-                Value<String?> persenPotongan = const Value.absent(),
-                Value<String?> nilaiPotonganKg = const Value.absent(),
+                required String beratKotorKg,
+                Value<String> persentasePotongan = const Value.absent(),
+                required String beratBersihKg,
+                Value<String> nilaiPotonganRp = const Value.absent(),
                 required String subtotal,
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -8584,10 +8636,10 @@ class $$LocalTransaksiItemTableTableManager
                 transaksiId: transaksiId,
                 jenisBuahId: jenisBuahId,
                 hargaPerKg: hargaPerKg,
-                beratKg: beratKg,
                 beratKotorKg: beratKotorKg,
-                persenPotongan: persenPotongan,
-                nilaiPotonganKg: nilaiPotonganKg,
+                persentasePotongan: persentasePotongan,
+                beratBersihKg: beratBersihKg,
+                nilaiPotonganRp: nilaiPotonganRp,
                 subtotal: subtotal,
                 createdAt: createdAt,
                 rowid: rowid,
@@ -8629,9 +8681,10 @@ typedef $$LocalPabrikTableCreateCompanionBuilder =
       Value<DateTime?> deletedAt,
       required String id,
       required String nama,
-      Value<String?> lokasi,
+      Value<String?> alamat,
       Value<String?> kontak,
       Value<bool> isActive,
+      Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -8644,9 +8697,10 @@ typedef $$LocalPabrikTableUpdateCompanionBuilder =
       Value<DateTime?> deletedAt,
       Value<String> id,
       Value<String> nama,
-      Value<String?> lokasi,
+      Value<String?> alamat,
       Value<String?> kontak,
       Value<bool> isActive,
+      Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<int> rowid,
@@ -8691,8 +8745,8 @@ class $$LocalPabrikTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get lokasi => $composableBuilder(
-    column: $table.lokasi,
+  ColumnFilters<String> get alamat => $composableBuilder(
+    column: $table.alamat,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8703,6 +8757,11 @@ class $$LocalPabrikTableFilterComposer
 
   ColumnFilters<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8756,8 +8815,8 @@ class $$LocalPabrikTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get lokasi => $composableBuilder(
-    column: $table.lokasi,
+  ColumnOrderings<String> get alamat => $composableBuilder(
+    column: $table.alamat,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -8768,6 +8827,11 @@ class $$LocalPabrikTableOrderingComposer
 
   ColumnOrderings<bool> get isActive => $composableBuilder(
     column: $table.isActive,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdBy => $composableBuilder(
+    column: $table.createdBy,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -8811,14 +8875,17 @@ class $$LocalPabrikTableAnnotationComposer
   GeneratedColumn<String> get nama =>
       $composableBuilder(column: $table.nama, builder: (column) => column);
 
-  GeneratedColumn<String> get lokasi =>
-      $composableBuilder(column: $table.lokasi, builder: (column) => column);
+  GeneratedColumn<String> get alamat =>
+      $composableBuilder(column: $table.alamat, builder: (column) => column);
 
   GeneratedColumn<String> get kontak =>
       $composableBuilder(column: $table.kontak, builder: (column) => column);
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
+
+  GeneratedColumn<String> get createdBy =>
+      $composableBuilder(column: $table.createdBy, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -8864,9 +8931,10 @@ class $$LocalPabrikTableTableManager
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String> id = const Value.absent(),
                 Value<String> nama = const Value.absent(),
-                Value<String?> lokasi = const Value.absent(),
+                Value<String?> alamat = const Value.absent(),
                 Value<String?> kontak = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -8877,9 +8945,10 @@ class $$LocalPabrikTableTableManager
                 deletedAt: deletedAt,
                 id: id,
                 nama: nama,
-                lokasi: lokasi,
+                alamat: alamat,
                 kontak: kontak,
                 isActive: isActive,
+                createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -8892,9 +8961,10 @@ class $$LocalPabrikTableTableManager
                 Value<DateTime?> deletedAt = const Value.absent(),
                 required String id,
                 required String nama,
-                Value<String?> lokasi = const Value.absent(),
+                Value<String?> alamat = const Value.absent(),
                 Value<String?> kontak = const Value.absent(),
                 Value<bool> isActive = const Value.absent(),
+                Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -8905,9 +8975,10 @@ class $$LocalPabrikTableTableManager
                 deletedAt: deletedAt,
                 id: id,
                 nama: nama,
-                lokasi: lokasi,
+                alamat: alamat,
                 kontak: kontak,
                 isActive: isActive,
+                createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -8944,21 +9015,26 @@ typedef $$LocalPengirimanPabrikTableCreateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> deletedAt,
       required String id,
-      required String noSpb,
+      required String kodePengiriman,
       required String pabrikId,
+      required String platNomor,
+      required String namaSopir,
       required DateTime tanggalKirim,
-      required String noKendaraan,
-      required String namaSupir,
+      required String beratDikirimKg,
+      Value<String?> beratSampaiKg,
+      Value<String?> beratDitolakKg,
+      Value<String?> persentasePotonganPabrik,
+      Value<String?> hargaJualPerKg,
+      Value<String?> potonganLainnyaRp,
+      Value<String?> potonganSortasiPerKg,
+      Value<String?> beratDiterimaKg,
+      Value<String?> beratBersihKg,
+      Value<String?> susutBuahKg,
+      Value<String?> nilaiPotonganRp,
+      Value<String?> nilaiPotonganSortasiRp,
+      Value<String?> totalNilaiJual,
       Value<String> status,
-      required String beratKirimKg,
-      Value<String?> beratTimbangPabrikKg,
-      Value<String?> toleransiSusutPersen,
-      Value<String?> hargaPerKg,
-      Value<String?> potonganSortasiPersen,
-      Value<String?> potonganSortasiKg,
-      Value<String?> potonganLainnyaNominal,
-      Value<String?> catatanPotonganLainnya,
-      Value<String?> totalNilaiPenjualan,
+      Value<String?> catatan,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -8971,21 +9047,26 @@ typedef $$LocalPengirimanPabrikTableUpdateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> deletedAt,
       Value<String> id,
-      Value<String> noSpb,
+      Value<String> kodePengiriman,
       Value<String> pabrikId,
+      Value<String> platNomor,
+      Value<String> namaSopir,
       Value<DateTime> tanggalKirim,
-      Value<String> noKendaraan,
-      Value<String> namaSupir,
+      Value<String> beratDikirimKg,
+      Value<String?> beratSampaiKg,
+      Value<String?> beratDitolakKg,
+      Value<String?> persentasePotonganPabrik,
+      Value<String?> hargaJualPerKg,
+      Value<String?> potonganLainnyaRp,
+      Value<String?> potonganSortasiPerKg,
+      Value<String?> beratDiterimaKg,
+      Value<String?> beratBersihKg,
+      Value<String?> susutBuahKg,
+      Value<String?> nilaiPotonganRp,
+      Value<String?> nilaiPotonganSortasiRp,
+      Value<String?> totalNilaiJual,
       Value<String> status,
-      Value<String> beratKirimKg,
-      Value<String?> beratTimbangPabrikKg,
-      Value<String?> toleransiSusutPersen,
-      Value<String?> hargaPerKg,
-      Value<String?> potonganSortasiPersen,
-      Value<String?> potonganSortasiKg,
-      Value<String?> potonganLainnyaNominal,
-      Value<String?> catatanPotonganLainnya,
-      Value<String?> totalNilaiPenjualan,
+      Value<String?> catatan,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -9026,8 +9107,8 @@ class $$LocalPengirimanPabrikTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get noSpb => $composableBuilder(
-    column: $table.noSpb,
+  ColumnFilters<String> get kodePengiriman => $composableBuilder(
+    column: $table.kodePengiriman,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9036,18 +9117,83 @@ class $$LocalPengirimanPabrikTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get platNomor => $composableBuilder(
+    column: $table.platNomor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get namaSopir => $composableBuilder(
+    column: $table.namaSopir,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<DateTime> get tanggalKirim => $composableBuilder(
     column: $table.tanggalKirim,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get noKendaraan => $composableBuilder(
-    column: $table.noKendaraan,
+  ColumnFilters<String> get beratDikirimKg => $composableBuilder(
+    column: $table.beratDikirimKg,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get namaSupir => $composableBuilder(
-    column: $table.namaSupir,
+  ColumnFilters<String> get beratSampaiKg => $composableBuilder(
+    column: $table.beratSampaiKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get beratDitolakKg => $composableBuilder(
+    column: $table.beratDitolakKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get persentasePotonganPabrik => $composableBuilder(
+    column: $table.persentasePotonganPabrik,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get hargaJualPerKg => $composableBuilder(
+    column: $table.hargaJualPerKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get potonganLainnyaRp => $composableBuilder(
+    column: $table.potonganLainnyaRp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get potonganSortasiPerKg => $composableBuilder(
+    column: $table.potonganSortasiPerKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get beratDiterimaKg => $composableBuilder(
+    column: $table.beratDiterimaKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get beratBersihKg => $composableBuilder(
+    column: $table.beratBersihKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get susutBuahKg => $composableBuilder(
+    column: $table.susutBuahKg,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nilaiPotonganRp => $composableBuilder(
+    column: $table.nilaiPotonganRp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get nilaiPotonganSortasiRp => $composableBuilder(
+    column: $table.nilaiPotonganSortasiRp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get totalNilaiJual => $composableBuilder(
+    column: $table.totalNilaiJual,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9056,48 +9202,8 @@ class $$LocalPengirimanPabrikTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get beratKirimKg => $composableBuilder(
-    column: $table.beratKirimKg,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get beratTimbangPabrikKg => $composableBuilder(
-    column: $table.beratTimbangPabrikKg,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get toleransiSusutPersen => $composableBuilder(
-    column: $table.toleransiSusutPersen,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get hargaPerKg => $composableBuilder(
-    column: $table.hargaPerKg,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get potonganSortasiPersen => $composableBuilder(
-    column: $table.potonganSortasiPersen,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get potonganSortasiKg => $composableBuilder(
-    column: $table.potonganSortasiKg,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get potonganLainnyaNominal => $composableBuilder(
-    column: $table.potonganLainnyaNominal,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get catatanPotonganLainnya => $composableBuilder(
-    column: $table.catatanPotonganLainnya,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get totalNilaiPenjualan => $composableBuilder(
-    column: $table.totalNilaiPenjualan,
+  ColumnFilters<String> get catatan => $composableBuilder(
+    column: $table.catatan,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9151,8 +9257,8 @@ class $$LocalPengirimanPabrikTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get noSpb => $composableBuilder(
-    column: $table.noSpb,
+  ColumnOrderings<String> get kodePengiriman => $composableBuilder(
+    column: $table.kodePengiriman,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -9161,18 +9267,83 @@ class $$LocalPengirimanPabrikTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get platNomor => $composableBuilder(
+    column: $table.platNomor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get namaSopir => $composableBuilder(
+    column: $table.namaSopir,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get tanggalKirim => $composableBuilder(
     column: $table.tanggalKirim,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get noKendaraan => $composableBuilder(
-    column: $table.noKendaraan,
+  ColumnOrderings<String> get beratDikirimKg => $composableBuilder(
+    column: $table.beratDikirimKg,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get namaSupir => $composableBuilder(
-    column: $table.namaSupir,
+  ColumnOrderings<String> get beratSampaiKg => $composableBuilder(
+    column: $table.beratSampaiKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get beratDitolakKg => $composableBuilder(
+    column: $table.beratDitolakKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get persentasePotonganPabrik => $composableBuilder(
+    column: $table.persentasePotonganPabrik,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get hargaJualPerKg => $composableBuilder(
+    column: $table.hargaJualPerKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get potonganLainnyaRp => $composableBuilder(
+    column: $table.potonganLainnyaRp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get potonganSortasiPerKg => $composableBuilder(
+    column: $table.potonganSortasiPerKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get beratDiterimaKg => $composableBuilder(
+    column: $table.beratDiterimaKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get beratBersihKg => $composableBuilder(
+    column: $table.beratBersihKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get susutBuahKg => $composableBuilder(
+    column: $table.susutBuahKg,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nilaiPotonganRp => $composableBuilder(
+    column: $table.nilaiPotonganRp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get nilaiPotonganSortasiRp => $composableBuilder(
+    column: $table.nilaiPotonganSortasiRp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get totalNilaiJual => $composableBuilder(
+    column: $table.totalNilaiJual,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -9181,48 +9352,8 @@ class $$LocalPengirimanPabrikTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get beratKirimKg => $composableBuilder(
-    column: $table.beratKirimKg,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get beratTimbangPabrikKg => $composableBuilder(
-    column: $table.beratTimbangPabrikKg,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get toleransiSusutPersen => $composableBuilder(
-    column: $table.toleransiSusutPersen,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get hargaPerKg => $composableBuilder(
-    column: $table.hargaPerKg,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get potonganSortasiPersen => $composableBuilder(
-    column: $table.potonganSortasiPersen,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get potonganSortasiKg => $composableBuilder(
-    column: $table.potonganSortasiKg,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get potonganLainnyaNominal => $composableBuilder(
-    column: $table.potonganLainnyaNominal,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get catatanPotonganLainnya => $composableBuilder(
-    column: $table.catatanPotonganLainnya,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get totalNilaiPenjualan => $composableBuilder(
-    column: $table.totalNilaiPenjualan,
+  ColumnOrderings<String> get catatan => $composableBuilder(
+    column: $table.catatan,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -9268,72 +9399,95 @@ class $$LocalPengirimanPabrikTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get noSpb =>
-      $composableBuilder(column: $table.noSpb, builder: (column) => column);
+  GeneratedColumn<String> get kodePengiriman => $composableBuilder(
+    column: $table.kodePengiriman,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get pabrikId =>
       $composableBuilder(column: $table.pabrikId, builder: (column) => column);
+
+  GeneratedColumn<String> get platNomor =>
+      $composableBuilder(column: $table.platNomor, builder: (column) => column);
+
+  GeneratedColumn<String> get namaSopir =>
+      $composableBuilder(column: $table.namaSopir, builder: (column) => column);
 
   GeneratedColumn<DateTime> get tanggalKirim => $composableBuilder(
     column: $table.tanggalKirim,
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get noKendaraan => $composableBuilder(
-    column: $table.noKendaraan,
+  GeneratedColumn<String> get beratDikirimKg => $composableBuilder(
+    column: $table.beratDikirimKg,
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get namaSupir =>
-      $composableBuilder(column: $table.namaSupir, builder: (column) => column);
+  GeneratedColumn<String> get beratSampaiKg => $composableBuilder(
+    column: $table.beratSampaiKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get beratDitolakKg => $composableBuilder(
+    column: $table.beratDitolakKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get persentasePotonganPabrik => $composableBuilder(
+    column: $table.persentasePotonganPabrik,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get hargaJualPerKg => $composableBuilder(
+    column: $table.hargaJualPerKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get potonganLainnyaRp => $composableBuilder(
+    column: $table.potonganLainnyaRp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get potonganSortasiPerKg => $composableBuilder(
+    column: $table.potonganSortasiPerKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get beratDiterimaKg => $composableBuilder(
+    column: $table.beratDiterimaKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get beratBersihKg => $composableBuilder(
+    column: $table.beratBersihKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get susutBuahKg => $composableBuilder(
+    column: $table.susutBuahKg,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nilaiPotonganRp => $composableBuilder(
+    column: $table.nilaiPotonganRp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get nilaiPotonganSortasiRp => $composableBuilder(
+    column: $table.nilaiPotonganSortasiRp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get totalNilaiJual => $composableBuilder(
+    column: $table.totalNilaiJual,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
 
-  GeneratedColumn<String> get beratKirimKg => $composableBuilder(
-    column: $table.beratKirimKg,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get beratTimbangPabrikKg => $composableBuilder(
-    column: $table.beratTimbangPabrikKg,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get toleransiSusutPersen => $composableBuilder(
-    column: $table.toleransiSusutPersen,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get hargaPerKg => $composableBuilder(
-    column: $table.hargaPerKg,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get potonganSortasiPersen => $composableBuilder(
-    column: $table.potonganSortasiPersen,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get potonganSortasiKg => $composableBuilder(
-    column: $table.potonganSortasiKg,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get potonganLainnyaNominal => $composableBuilder(
-    column: $table.potonganLainnyaNominal,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get catatanPotonganLainnya => $composableBuilder(
-    column: $table.catatanPotonganLainnya,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get totalNilaiPenjualan => $composableBuilder(
-    column: $table.totalNilaiPenjualan,
-    builder: (column) => column,
-  );
+  GeneratedColumn<String> get catatan =>
+      $composableBuilder(column: $table.catatan, builder: (column) => column);
 
   GeneratedColumn<String> get createdBy =>
       $composableBuilder(column: $table.createdBy, builder: (column) => column);
@@ -9396,21 +9550,26 @@ class $$LocalPengirimanPabrikTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String> id = const Value.absent(),
-                Value<String> noSpb = const Value.absent(),
+                Value<String> kodePengiriman = const Value.absent(),
                 Value<String> pabrikId = const Value.absent(),
+                Value<String> platNomor = const Value.absent(),
+                Value<String> namaSopir = const Value.absent(),
                 Value<DateTime> tanggalKirim = const Value.absent(),
-                Value<String> noKendaraan = const Value.absent(),
-                Value<String> namaSupir = const Value.absent(),
+                Value<String> beratDikirimKg = const Value.absent(),
+                Value<String?> beratSampaiKg = const Value.absent(),
+                Value<String?> beratDitolakKg = const Value.absent(),
+                Value<String?> persentasePotonganPabrik = const Value.absent(),
+                Value<String?> hargaJualPerKg = const Value.absent(),
+                Value<String?> potonganLainnyaRp = const Value.absent(),
+                Value<String?> potonganSortasiPerKg = const Value.absent(),
+                Value<String?> beratDiterimaKg = const Value.absent(),
+                Value<String?> beratBersihKg = const Value.absent(),
+                Value<String?> susutBuahKg = const Value.absent(),
+                Value<String?> nilaiPotonganRp = const Value.absent(),
+                Value<String?> nilaiPotonganSortasiRp = const Value.absent(),
+                Value<String?> totalNilaiJual = const Value.absent(),
                 Value<String> status = const Value.absent(),
-                Value<String> beratKirimKg = const Value.absent(),
-                Value<String?> beratTimbangPabrikKg = const Value.absent(),
-                Value<String?> toleransiSusutPersen = const Value.absent(),
-                Value<String?> hargaPerKg = const Value.absent(),
-                Value<String?> potonganSortasiPersen = const Value.absent(),
-                Value<String?> potonganSortasiKg = const Value.absent(),
-                Value<String?> potonganLainnyaNominal = const Value.absent(),
-                Value<String?> catatanPotonganLainnya = const Value.absent(),
-                Value<String?> totalNilaiPenjualan = const Value.absent(),
+                Value<String?> catatan = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -9421,21 +9580,26 @@ class $$LocalPengirimanPabrikTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 deletedAt: deletedAt,
                 id: id,
-                noSpb: noSpb,
+                kodePengiriman: kodePengiriman,
                 pabrikId: pabrikId,
+                platNomor: platNomor,
+                namaSopir: namaSopir,
                 tanggalKirim: tanggalKirim,
-                noKendaraan: noKendaraan,
-                namaSupir: namaSupir,
+                beratDikirimKg: beratDikirimKg,
+                beratSampaiKg: beratSampaiKg,
+                beratDitolakKg: beratDitolakKg,
+                persentasePotonganPabrik: persentasePotonganPabrik,
+                hargaJualPerKg: hargaJualPerKg,
+                potonganLainnyaRp: potonganLainnyaRp,
+                potonganSortasiPerKg: potonganSortasiPerKg,
+                beratDiterimaKg: beratDiterimaKg,
+                beratBersihKg: beratBersihKg,
+                susutBuahKg: susutBuahKg,
+                nilaiPotonganRp: nilaiPotonganRp,
+                nilaiPotonganSortasiRp: nilaiPotonganSortasiRp,
+                totalNilaiJual: totalNilaiJual,
                 status: status,
-                beratKirimKg: beratKirimKg,
-                beratTimbangPabrikKg: beratTimbangPabrikKg,
-                toleransiSusutPersen: toleransiSusutPersen,
-                hargaPerKg: hargaPerKg,
-                potonganSortasiPersen: potonganSortasiPersen,
-                potonganSortasiKg: potonganSortasiKg,
-                potonganLainnyaNominal: potonganLainnyaNominal,
-                catatanPotonganLainnya: catatanPotonganLainnya,
-                totalNilaiPenjualan: totalNilaiPenjualan,
+                catatan: catatan,
                 createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -9448,21 +9612,26 @@ class $$LocalPengirimanPabrikTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 required String id,
-                required String noSpb,
+                required String kodePengiriman,
                 required String pabrikId,
+                required String platNomor,
+                required String namaSopir,
                 required DateTime tanggalKirim,
-                required String noKendaraan,
-                required String namaSupir,
+                required String beratDikirimKg,
+                Value<String?> beratSampaiKg = const Value.absent(),
+                Value<String?> beratDitolakKg = const Value.absent(),
+                Value<String?> persentasePotonganPabrik = const Value.absent(),
+                Value<String?> hargaJualPerKg = const Value.absent(),
+                Value<String?> potonganLainnyaRp = const Value.absent(),
+                Value<String?> potonganSortasiPerKg = const Value.absent(),
+                Value<String?> beratDiterimaKg = const Value.absent(),
+                Value<String?> beratBersihKg = const Value.absent(),
+                Value<String?> susutBuahKg = const Value.absent(),
+                Value<String?> nilaiPotonganRp = const Value.absent(),
+                Value<String?> nilaiPotonganSortasiRp = const Value.absent(),
+                Value<String?> totalNilaiJual = const Value.absent(),
                 Value<String> status = const Value.absent(),
-                required String beratKirimKg,
-                Value<String?> beratTimbangPabrikKg = const Value.absent(),
-                Value<String?> toleransiSusutPersen = const Value.absent(),
-                Value<String?> hargaPerKg = const Value.absent(),
-                Value<String?> potonganSortasiPersen = const Value.absent(),
-                Value<String?> potonganSortasiKg = const Value.absent(),
-                Value<String?> potonganLainnyaNominal = const Value.absent(),
-                Value<String?> catatanPotonganLainnya = const Value.absent(),
-                Value<String?> totalNilaiPenjualan = const Value.absent(),
+                Value<String?> catatan = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -9473,21 +9642,26 @@ class $$LocalPengirimanPabrikTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 deletedAt: deletedAt,
                 id: id,
-                noSpb: noSpb,
+                kodePengiriman: kodePengiriman,
                 pabrikId: pabrikId,
+                platNomor: platNomor,
+                namaSopir: namaSopir,
                 tanggalKirim: tanggalKirim,
-                noKendaraan: noKendaraan,
-                namaSupir: namaSupir,
+                beratDikirimKg: beratDikirimKg,
+                beratSampaiKg: beratSampaiKg,
+                beratDitolakKg: beratDitolakKg,
+                persentasePotonganPabrik: persentasePotonganPabrik,
+                hargaJualPerKg: hargaJualPerKg,
+                potonganLainnyaRp: potonganLainnyaRp,
+                potonganSortasiPerKg: potonganSortasiPerKg,
+                beratDiterimaKg: beratDiterimaKg,
+                beratBersihKg: beratBersihKg,
+                susutBuahKg: susutBuahKg,
+                nilaiPotonganRp: nilaiPotonganRp,
+                nilaiPotonganSortasiRp: nilaiPotonganSortasiRp,
+                totalNilaiJual: totalNilaiJual,
                 status: status,
-                beratKirimKg: beratKirimKg,
-                beratTimbangPabrikKg: beratTimbangPabrikKg,
-                toleransiSusutPersen: toleransiSusutPersen,
-                hargaPerKg: hargaPerKg,
-                potonganSortasiPersen: potonganSortasiPersen,
-                potonganSortasiKg: potonganSortasiKg,
-                potonganLainnyaNominal: potonganLainnyaNominal,
-                catatanPotonganLainnya: catatanPotonganLainnya,
-                totalNilaiPenjualan: totalNilaiPenjualan,
+                catatan: catatan,
                 createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -9782,13 +9956,11 @@ typedef $$LocalPengeluaranTableCreateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> deletedAt,
       required String id,
+      required DateTime tanggalPengeluaran,
       required int jenisPengeluaranId,
+      Value<String?> keterangan,
       required String nominal,
-      required DateTime tanggal,
-      required String keterangan,
       Value<String> metodePembayaran,
-      Value<String> status,
-      Value<String?> alasanBatal,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -9801,13 +9973,11 @@ typedef $$LocalPengeluaranTableUpdateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> deletedAt,
       Value<String> id,
+      Value<DateTime> tanggalPengeluaran,
       Value<int> jenisPengeluaranId,
+      Value<String?> keterangan,
       Value<String> nominal,
-      Value<DateTime> tanggal,
-      Value<String> keterangan,
       Value<String> metodePembayaran,
-      Value<String> status,
-      Value<String?> alasanBatal,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
@@ -9848,18 +10018,13 @@ class $$LocalPengeluaranTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get tanggalPengeluaran => $composableBuilder(
+    column: $table.tanggalPengeluaran,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get jenisPengeluaranId => $composableBuilder(
     column: $table.jenisPengeluaranId,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get nominal => $composableBuilder(
-    column: $table.nominal,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<DateTime> get tanggal => $composableBuilder(
-    column: $table.tanggal,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9868,18 +10033,13 @@ class $$LocalPengeluaranTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get nominal => $composableBuilder(
+    column: $table.nominal,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get metodePembayaran => $composableBuilder(
     column: $table.metodePembayaran,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9933,18 +10093,13 @@ class $$LocalPengeluaranTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get tanggalPengeluaran => $composableBuilder(
+    column: $table.tanggalPengeluaran,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get jenisPengeluaranId => $composableBuilder(
     column: $table.jenisPengeluaranId,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get nominal => $composableBuilder(
-    column: $table.nominal,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<DateTime> get tanggal => $composableBuilder(
-    column: $table.tanggal,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -9953,18 +10108,13 @@ class $$LocalPengeluaranTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nominal => $composableBuilder(
+    column: $table.nominal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get metodePembayaran => $composableBuilder(
     column: $table.metodePembayaran,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -10010,32 +10160,26 @@ class $$LocalPengeluaranTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get tanggalPengeluaran => $composableBuilder(
+    column: $table.tanggalPengeluaran,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get jenisPengeluaranId => $composableBuilder(
     column: $table.jenisPengeluaranId,
     builder: (column) => column,
   );
-
-  GeneratedColumn<String> get nominal =>
-      $composableBuilder(column: $table.nominal, builder: (column) => column);
-
-  GeneratedColumn<DateTime> get tanggal =>
-      $composableBuilder(column: $table.tanggal, builder: (column) => column);
 
   GeneratedColumn<String> get keterangan => $composableBuilder(
     column: $table.keterangan,
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get nominal =>
+      $composableBuilder(column: $table.nominal, builder: (column) => column);
+
   GeneratedColumn<String> get metodePembayaran => $composableBuilder(
     column: $table.metodePembayaran,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get status =>
-      $composableBuilder(column: $table.status, builder: (column) => column);
-
-  GeneratedColumn<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
     builder: (column) => column,
   );
 
@@ -10091,13 +10235,11 @@ class $$LocalPengeluaranTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String> id = const Value.absent(),
+                Value<DateTime> tanggalPengeluaran = const Value.absent(),
                 Value<int> jenisPengeluaranId = const Value.absent(),
+                Value<String?> keterangan = const Value.absent(),
                 Value<String> nominal = const Value.absent(),
-                Value<DateTime> tanggal = const Value.absent(),
-                Value<String> keterangan = const Value.absent(),
                 Value<String> metodePembayaran = const Value.absent(),
-                Value<String> status = const Value.absent(),
-                Value<String?> alasanBatal = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -10108,13 +10250,11 @@ class $$LocalPengeluaranTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 deletedAt: deletedAt,
                 id: id,
+                tanggalPengeluaran: tanggalPengeluaran,
                 jenisPengeluaranId: jenisPengeluaranId,
-                nominal: nominal,
-                tanggal: tanggal,
                 keterangan: keterangan,
+                nominal: nominal,
                 metodePembayaran: metodePembayaran,
-                status: status,
-                alasanBatal: alasanBatal,
                 createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -10127,13 +10267,11 @@ class $$LocalPengeluaranTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 required String id,
+                required DateTime tanggalPengeluaran,
                 required int jenisPengeluaranId,
+                Value<String?> keterangan = const Value.absent(),
                 required String nominal,
-                required DateTime tanggal,
-                required String keterangan,
                 Value<String> metodePembayaran = const Value.absent(),
-                Value<String> status = const Value.absent(),
-                Value<String?> alasanBatal = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
@@ -10144,13 +10282,11 @@ class $$LocalPengeluaranTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 deletedAt: deletedAt,
                 id: id,
+                tanggalPengeluaran: tanggalPengeluaran,
                 jenisPengeluaranId: jenisPengeluaranId,
-                nominal: nominal,
-                tanggal: tanggal,
                 keterangan: keterangan,
+                nominal: nominal,
                 metodePembayaran: metodePembayaran,
-                status: status,
-                alasanBatal: alasanBatal,
                 createdBy: createdBy,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -10192,14 +10328,11 @@ typedef $$LocalTopupSaldoTableCreateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> deletedAt,
       required String id,
-      required String nominal,
       required DateTime tanggal,
+      required String nominal,
       Value<String?> keterangan,
-      Value<String> status,
-      Value<String?> alasanBatal,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
-      Value<DateTime> updatedAt,
       Value<int> rowid,
     });
 typedef $$LocalTopupSaldoTableUpdateCompanionBuilder =
@@ -10209,14 +10342,11 @@ typedef $$LocalTopupSaldoTableUpdateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<DateTime?> deletedAt,
       Value<String> id,
-      Value<String> nominal,
       Value<DateTime> tanggal,
+      Value<String> nominal,
       Value<String?> keterangan,
-      Value<String> status,
-      Value<String?> alasanBatal,
       Value<String?> createdBy,
       Value<DateTime> createdAt,
-      Value<DateTime> updatedAt,
       Value<int> rowid,
     });
 
@@ -10254,28 +10384,18 @@ class $$LocalTopupSaldoTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get nominal => $composableBuilder(
-    column: $table.nominal,
-    builder: (column) => ColumnFilters(column),
-  );
-
   ColumnFilters<DateTime> get tanggal => $composableBuilder(
     column: $table.tanggal,
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get nominal => $composableBuilder(
+    column: $table.nominal,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get keterangan => $composableBuilder(
     column: $table.keterangan,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10286,11 +10406,6 @@ class $$LocalTopupSaldoTableFilterComposer
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
-    column: $table.updatedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10329,28 +10444,18 @@ class $$LocalTopupSaldoTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get nominal => $composableBuilder(
-    column: $table.nominal,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<DateTime> get tanggal => $composableBuilder(
     column: $table.tanggal,
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get nominal => $composableBuilder(
+    column: $table.nominal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get keterangan => $composableBuilder(
     column: $table.keterangan,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -10361,11 +10466,6 @@ class $$LocalTopupSaldoTableOrderingComposer
 
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
-    column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -10396,22 +10496,14 @@ class $$LocalTopupSaldoTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get nominal =>
-      $composableBuilder(column: $table.nominal, builder: (column) => column);
-
   GeneratedColumn<DateTime> get tanggal =>
       $composableBuilder(column: $table.tanggal, builder: (column) => column);
 
+  GeneratedColumn<String> get nominal =>
+      $composableBuilder(column: $table.nominal, builder: (column) => column);
+
   GeneratedColumn<String> get keterangan => $composableBuilder(
     column: $table.keterangan,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<String> get status =>
-      $composableBuilder(column: $table.status, builder: (column) => column);
-
-  GeneratedColumn<String> get alasanBatal => $composableBuilder(
-    column: $table.alasanBatal,
     builder: (column) => column,
   );
 
@@ -10420,9 +10512,6 @@ class $$LocalTopupSaldoTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
-
-  GeneratedColumn<DateTime> get updatedAt =>
-      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 }
 
 class $$LocalTopupSaldoTableTableManager
@@ -10467,14 +10556,11 @@ class $$LocalTopupSaldoTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 Value<String> id = const Value.absent(),
-                Value<String> nominal = const Value.absent(),
                 Value<DateTime> tanggal = const Value.absent(),
+                Value<String> nominal = const Value.absent(),
                 Value<String?> keterangan = const Value.absent(),
-                Value<String> status = const Value.absent(),
-                Value<String?> alasanBatal = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
-                Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalTopupSaldoCompanion(
                 isSynced: isSynced,
@@ -10482,14 +10568,11 @@ class $$LocalTopupSaldoTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 deletedAt: deletedAt,
                 id: id,
-                nominal: nominal,
                 tanggal: tanggal,
+                nominal: nominal,
                 keterangan: keterangan,
-                status: status,
-                alasanBatal: alasanBatal,
                 createdBy: createdBy,
                 createdAt: createdAt,
-                updatedAt: updatedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10499,14 +10582,11 @@ class $$LocalTopupSaldoTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
                 required String id,
-                required String nominal,
                 required DateTime tanggal,
+                required String nominal,
                 Value<String?> keterangan = const Value.absent(),
-                Value<String> status = const Value.absent(),
-                Value<String?> alasanBatal = const Value.absent(),
                 Value<String?> createdBy = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
-                Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalTopupSaldoCompanion.insert(
                 isSynced: isSynced,
@@ -10514,14 +10594,11 @@ class $$LocalTopupSaldoTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 deletedAt: deletedAt,
                 id: id,
-                nominal: nominal,
                 tanggal: tanggal,
+                nominal: nominal,
                 keterangan: keterangan,
-                status: status,
-                alasanBatal: alasanBatal,
                 createdBy: createdBy,
                 createdAt: createdAt,
-                updatedAt: updatedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

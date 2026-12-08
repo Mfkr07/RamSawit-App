@@ -1,3 +1,4 @@
+import 'package:decimal/decimal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +18,7 @@ class ExportLaporanPengeluaranDialog extends ConsumerStatefulWidget {
   final DateTime? endDate;
   final int? jenisPengeluaranId;
   final String? jenisPengeluaranNama;
+  final String? metodePembayaran;
 
   const ExportLaporanPengeluaranDialog({
     super.key,
@@ -24,6 +26,7 @@ class ExportLaporanPengeluaranDialog extends ConsumerStatefulWidget {
     this.endDate,
     this.jenisPengeluaranId,
     this.jenisPengeluaranNama,
+    this.metodePembayaran,
   });
 
   static Future<void> show(
@@ -32,6 +35,7 @@ class ExportLaporanPengeluaranDialog extends ConsumerStatefulWidget {
     DateTime? endDate,
     int? jenisPengeluaranId,
     String? jenisPengeluaranNama,
+    String? metodePembayaran,
   }) {
     return showDialog(
       context: context,
@@ -41,6 +45,7 @@ class ExportLaporanPengeluaranDialog extends ConsumerStatefulWidget {
         endDate: endDate,
         jenisPengeluaranId: jenisPengeluaranId,
         jenisPengeluaranNama: jenisPengeluaranNama,
+        metodePembayaran: metodePembayaran,
       ),
     );
   }
@@ -76,6 +81,7 @@ class _ExportLaporanPengeluaranDialogState
         startDate: widget.startDate,
         endDate: widget.endDate,
         jenisPengeluaranId: widget.jenisPengeluaranId,
+        metodePembayaran: widget.metodePembayaran,
       );
 
       if (mounted) {
@@ -175,8 +181,8 @@ class _ExportLaporanPengeluaranDialogState
       periodeText = 'Semua Riwayat Transaksi';
     }
 
-    final totalNominal = _items.fold<dynamic>(
-      0,
+    final totalNominal = _items.fold<Decimal>(
+      Decimal.zero,
       (sum, item) => sum + item.nominal,
     );
 
@@ -196,21 +202,28 @@ class _ExportLaporanPengeluaranDialogState
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(Icons.file_download_outlined,
-                        color: AppColors.primary, size: 22),
-                    SizedBox(width: 8),
-                    Text(
-                      'Export Laporan Pengeluaran',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.ink,
+                const Expanded(
+                  child: Row(
+                    children: [
+                      Icon(Icons.file_download_outlined,
+                          color: AppColors.primary, size: 22),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Export Laporan Pengeluaran',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.ink,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 IconButton(
                   icon: const Icon(Icons.close, size: 20, color: AppColors.inkMuted),
                   onPressed: () => Navigator.of(context).pop(),
@@ -235,8 +248,13 @@ class _ExportLaporanPengeluaranDialogState
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.date_range, size: 14, color: AppColors.inkMuted),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 1),
+                        child: Icon(Icons.date_range,
+                            size: 14, color: AppColors.inkMuted),
+                      ),
                       const SizedBox(width: 6),
                       const Text(
                         'Filter Periode: ',
@@ -246,12 +264,14 @@ class _ExportLaporanPengeluaranDialogState
                           fontWeight: FontWeight.w500,
                         ),
                       ),
-                      Text(
-                        periodeText,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.ink,
-                          fontWeight: FontWeight.w700,
+                      Expanded(
+                        child: Text(
+                          periodeText,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
@@ -259,9 +279,13 @@ class _ExportLaporanPengeluaranDialogState
                   if (widget.jenisPengeluaranNama != null) ...[
                     const SizedBox(height: 6),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.category_outlined,
-                            size: 14, color: AppColors.inkMuted),
+                        const Padding(
+                          padding: EdgeInsets.only(top: 1),
+                          child: Icon(Icons.category_outlined,
+                              size: 14, color: AppColors.inkMuted),
+                        ),
                         const SizedBox(width: 6),
                         const Text(
                           'Kategori: ',
@@ -271,12 +295,14 @@ class _ExportLaporanPengeluaranDialogState
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        Text(
-                          widget.jenisPengeluaranNama!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.ink,
-                            fontWeight: FontWeight.w700,
+                        Expanded(
+                          child: Text(
+                            widget.jenisPengeluaranNama!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],

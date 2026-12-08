@@ -424,6 +424,7 @@ class _PengeluaranPageState extends ConsumerState<PengeluaranPage> {
                   startDate: filter.startDate,
                   endDate: filter.endDate,
                   jenisPengeluaranId: filter.selectedJenisId,
+                  metodePembayaran: filter.metodePembayaran,
                 );
               },
             ),
@@ -613,27 +614,90 @@ class _PengeluaranPageState extends ConsumerState<PengeluaranPage> {
           const Divider(color: AppColors.hairline, height: 1),
           const SizedBox(height: 12),
 
-          // Dropdown Filter Kategori
-          Row(
+          // Dropdown Filter Kategori & Metode Pembayaran
+          Wrap(
+            spacing: 16,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              const Text(
-                'Kategori: ',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.inkMuted,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Kategori: ',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  jenisAsync.when(
+                    loading: () => const SizedBox(
+                      width: 120,
+                      height: 24,
+                      child: LinearProgressIndicator(),
+                    ),
+                    error: (_, _) => const Text('Gagal memuat kategori'),
+                    data: (kategoriList) {
+                      return Container(
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface1,
+                          border: Border.all(color: AppColors.hairline),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(2)),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<int?>(
+                            value: filter.selectedJenisId,
+                            hint: const Text(
+                              'Semua Kategori',
+                              style:
+                                  TextStyle(fontSize: 12, color: AppColors.ink),
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text(
+                                  'Semua Kategori',
+                                  style: TextStyle(
+                                      fontSize: 12, color: AppColors.ink),
+                                ),
+                              ),
+                              ...kategoriList.map((k) {
+                                return DropdownMenuItem<int?>(
+                                  value: k.id,
+                                  child: Text(
+                                    k.nama,
+                                    style: const TextStyle(
+                                        fontSize: 12, color: AppColors.ink),
+                                  ),
+                                );
+                              }),
+                            ],
+                            onChanged: (val) => notifier.setJenisFilter(val),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              jenisAsync.when(
-                loading: () => const SizedBox(
-                  width: 120,
-                  height: 24,
-                  child: LinearProgressIndicator(),
-                ),
-                error: (_, _) => const Text('Gagal memuat kategori'),
-                data: (kategoriList) {
-                  return Container(
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Pembayaran: ',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.inkMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
                     height: 34,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
@@ -642,36 +706,39 @@ class _PengeluaranPageState extends ConsumerState<PengeluaranPage> {
                       borderRadius: const BorderRadius.all(Radius.circular(2)),
                     ),
                     child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int?>(
-                        value: filter.selectedJenisId,
-                        hint: const Text(
-                          'Semua Kategori',
-                          style: TextStyle(fontSize: 12, color: AppColors.ink),
-                        ),
-                        items: [
-                          const DropdownMenuItem<int?>(
-                            value: null,
+                      child: DropdownButton<String>(
+                        value: filter.metodePembayaran ?? 'semua',
+                        items: const [
+                          DropdownMenuItem<String>(
+                            value: 'semua',
                             child: Text(
-                              'Semua Kategori',
-                              style: TextStyle(fontSize: 12, color: AppColors.ink),
+                              'Semua Metode',
+                              style:
+                                  TextStyle(fontSize: 12, color: AppColors.ink),
                             ),
                           ),
-                          ...kategoriList.map((k) {
-                            return DropdownMenuItem<int?>(
-                              value: k.id,
-                              child: Text(
-                                k.nama,
-                                style: const TextStyle(
-                                    fontSize: 12, color: AppColors.ink),
-                              ),
-                            );
-                          }),
+                          DropdownMenuItem<String>(
+                            value: 'tunai',
+                            child: Text(
+                              'Tunai',
+                              style:
+                                  TextStyle(fontSize: 12, color: AppColors.ink),
+                            ),
+                          ),
+                          DropdownMenuItem<String>(
+                            value: 'non_tunai',
+                            child: Text(
+                              'Non-Tunai (Transfer)',
+                              style:
+                                  TextStyle(fontSize: 12, color: AppColors.ink),
+                            ),
+                          ),
                         ],
-                        onChanged: (val) => notifier.setJenisFilter(val),
+                        onChanged: (val) => notifier.setMetodePembayaran(val),
                       ),
                     ),
-                  );
-                },
+                  ),
+                ],
               ),
             ],
           ),
@@ -688,16 +755,20 @@ class _PengeluaranPageState extends ConsumerState<PengeluaranPage> {
         border: Border.all(color: AppColors.hairline),
         borderRadius: const BorderRadius.all(Radius.circular(2.0)),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 6,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.receipt_long_outlined,
                   size: 18, color: AppColors.inkMuted),
               const SizedBox(width: 8),
               Text(
-                'Total: $totalCount Catatan',
+                'Total Data: $totalCount Catatan',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
@@ -707,9 +778,10 @@ class _PengeluaranPageState extends ConsumerState<PengeluaranPage> {
             ],
           ),
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               const Text(
-                'Akumulasi: ',
+                'Total Halaman Ini: ',
                 style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
               ),
               Text(

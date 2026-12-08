@@ -17,12 +17,23 @@ class LoginPage extends ConsumerStatefulWidget {
 
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'admin@sawit.com');
-  final _passwordController = TextEditingController(text: 'password123');
+  late final TextEditingController _emailController;
+  late final TextEditingController _passwordController;
   final _namaController = TextEditingController();
   bool _obscurePassword = true;
   bool _isSignUpMode = false;
-  String _selectedRole = 'admin';
+
+  @override
+  void initState() {
+    super.initState();
+    final isCloud = SupabaseConfig.isConfigured;
+    _emailController = TextEditingController(
+      text: isCloud ? '' : 'admin@sawit.com',
+    );
+    _passwordController = TextEditingController(
+      text: isCloud ? '' : 'password123',
+    );
+  }
 
   @override
   void dispose() {
@@ -81,7 +92,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           email: _emailController.text,
           password: _passwordController.text,
           nama: _namaController.text,
-          role: _selectedRole,
         );
 
     if (success && mounted) {
@@ -402,36 +412,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           return null;
                         },
                       ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'Hak Akses (Role)',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.ink,
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface1,
+                          border: Border.all(color: AppColors.hairline),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedRole,
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.badge_outlined, size: 20),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.verified_user_outlined,
+                              size: 18,
+                              color: AppColors.primary,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Demi keamanan, akun baru otomatis terdaftar sebagai Kasir (Operator Timbangan). Pemilik RAM dapat meningkatkan peran menjadi Admin melalui Supabase Dashboard.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.inkMuted,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'admin',
-                            child: Text('Admin (Pemilik RAM / Akses Penuh)'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'kasir',
-                            child: Text('Kasir (Operator Timbangan)'),
-                          ),
-                        ],
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _selectedRole = val);
-                          }
-                        },
                       ),
                       const SizedBox(height: 18),
                     ],
@@ -576,95 +584,84 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Info Bantuan & Demo Akun
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.surface1,
-                        border: Border.all(color: AppColors.hairline),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isCloudConfigured
-                                ? 'Informasi Akses Cepat (Demo Offline):'
-                                : 'Informasi Akses Cepat:',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.inkMuted,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Admin: admin@sawit.com',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.ink,
-                                ),
-                              ),
-                              InkWell(
-                                onTap: () {
-                                  _emailController.text = 'admin@sawit.com';
-                                  _passwordController.text = 'password123';
-                                },
-                                child: const Text(
-                                  'Gunakan',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Kasir: kasir@sawit.com',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.ink,
-                                ),
-                              ),
-                              InkWell(
-                                onTap: () {
-                                  _emailController.text = 'kasir@sawit.com';
-                                  _passwordController.text = 'password123';
-                                },
-                                child: const Text(
-                                  'Gunakan',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (isCloudConfigured) ...[
-                            const SizedBox(height: 6),
+                    // Info Bantuan & Demo Akun (Hanya muncul saat Mode Demo / Offline)
+                    if (!isCloudConfigured) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface1,
+                          border: Border.all(color: AppColors.hairline),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             const Text(
-                              'Catatan: Kredensial di atas untuk demo offline. Untuk database cloud, gunakan akun yang didaftarkan di Supabase Auth.',
+                              'Informasi Akses Cepat (Mode Demo):',
                               style: TextStyle(
-                                fontSize: 10,
-                                fontStyle: FontStyle.italic,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
                                 color: AppColors.inkMuted,
                               ),
                             ),
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Admin: admin@sawit.com',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () {
+                                    _emailController.text = 'admin@sawit.com';
+                                    _passwordController.text = 'password123';
+                                  },
+                                  child: const Text(
+                                    'Gunakan',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Kasir: kasir@sawit.com',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () {
+                                    _emailController.text = 'kasir@sawit.com';
+                                    _passwordController.text = 'password123';
+                                  },
+                                  child: const Text(
+                                    'Gunakan',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 16),
+                    ],
 
                     // Tombol Konfigurasi Database Organisasi (Multi-Tenant)
                     Center(

@@ -130,7 +130,7 @@ void main() {
       // Verifikasi di SQLite status berubah jadi dibatalkan
       final updatedLocalTrx = await db.select(db.localTransaksi).get();
       expect(updatedLocalTrx.first.status, equals('dibatalkan'));
-      expect(updatedLocalTrx.first.alasanBatal, equals('Salah input timbangan'));
+      expect(updatedLocalTrx.first.alasanPembatalan, equals('Salah input timbangan'));
     });
   });
 }

@@ -28,6 +28,7 @@ class AppTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       useMaterial3: true,
+      fontFamily: 'IBMPlexSans',
       scaffoldBackgroundColor: AppColors.canvas,
       colorScheme: const ColorScheme(
         brightness: Brightness.light,

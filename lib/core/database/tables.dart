@@ -1,24 +1,25 @@
 import 'package:drift/drift.dart';
 
-/// Metadata sinkronisasi untuk semua tabel offline-first
+/// Synchronization metadata mixin for all offline-first tables.
 mixin SyncColumns on Table {
-  /// Flag status apakah data sudah tersinkron ke Supabase cloud
+  /// Whether this record has been synchronized with Supabase cloud.
   BoolColumn get isSynced => boolean().withDefault(const Constant(false))();
 
-  /// ID perangkat pencatat (misal: 'MOB-xxx' atau 'DSK-xxx')
+  /// Optional originating device identifier (e.g. 'MOB-xxx' or 'DSK-xxx').
   TextColumn get deviceId => text().nullable()();
 
-  /// Waktu terakhir data diupdate secara lokal
-  DateTimeColumn get localUpdatedAt => dateTime().withDefault(currentDateAndTime)();
+  /// Timestamp of the latest local modification.
+  DateTimeColumn get localUpdatedAt =>
+      dateTime().withDefault(currentDateAndTime)();
 
-  /// Soft delete flag untuk sinkronisasi penghapusan ke cloud
+  /// Tombstone timestamp for queued hard-deletes to propagate to cloud.
   DateTimeColumn get deletedAt => dateTime().nullable()();
 }
 
-/// Tabel Master Penjual / Petani Lokal
+/// Local mirror of `public.penjual`
 class LocalPenjual extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
-  TextColumn get nama => text().withLength(min: 1, max: 100)();
+  TextColumn get id => text()();
+  TextColumn get nama => text()();
   TextColumn get noTelepon => text().nullable()();
   TextColumn get alamat => text().nullable()();
   TextColumn get catatan => text().nullable()();
@@ -31,26 +32,104 @@ class LocalPenjual extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
-/// Tabel Master Jenis Buah Lokal
+/// Local mirror of `public.jenis_buah`
 class LocalJenisBuah extends Table with SyncColumns {
-  IntColumn get id => integer()(); // 1, 2, 3
-  TextColumn get kode => text().withLength(min: 1, max: 10)();
-  TextColumn get nama => text().withLength(min: 1, max: 50)();
+  IntColumn get id => integer()();
+  TextColumn get kode => text()();
+  TextColumn get nama => text()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
 
   @override
   Set<Column> get primaryKey => {id};
 }
 
-/// Tabel Transaksi Pembelian TBS Lokal
+/// Local mirror of `public.pabrik`
+class LocalPabrik extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get nama => text()();
+  TextColumn get alamat => text().nullable()();
+  TextColumn get kontak => text().nullable()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  TextColumn get createdBy => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Local mirror of `public.jenis_pengeluaran`
+class LocalJenisPengeluaran extends Table with SyncColumns {
+  IntColumn get id => integer()();
+  TextColumn get nama => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Local mirror of `public.transaksi`
 class LocalTransaksi extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
+  TextColumn get id => text()();
   TextColumn get kodeTransaksi => text().unique()();
   TextColumn get penjualId => text()();
   DateTimeColumn get tanggalTransaksi => dateTime()();
-  TextColumn get status => text().withDefault(const Constant('selesai'))(); // 'selesai' | 'dibatalkan'
-  TextColumn get alasanBatal => text().nullable()();
-  TextColumn get jenisPembayaran => text().withDefault(const Constant('tunai'))(); // 'tunai' | 'transfer'
+  TextColumn get status =>
+      text().withDefault(const Constant('selesai'))(); // 'draft' | 'selesai' | 'dibatalkan'
+  TextColumn get jenisPembayaran =>
+      text().withDefault(const Constant('tunai'))(); // 'tunai' | 'non_tunai'
+  TextColumn get catatan => text().nullable()();
+  TextColumn get alasanPembatalan => text().nullable()();
+  TextColumn get createdBy => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Local mirror of `public.transaksi_item` (Decimal values stored as exact Strings)
+class LocalTransaksiItem extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get transaksiId => text()();
+  IntColumn get jenisBuahId => integer()();
+  TextColumn get hargaPerKg => text()();
+  TextColumn get beratKotorKg => text()();
+  TextColumn get persentasePotongan =>
+      text().withDefault(const Constant('0'))();
+  TextColumn get beratBersihKg => text()();
+  TextColumn get nilaiPotonganRp =>
+      text().withDefault(const Constant('0'))();
+  TextColumn get subtotal => text()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Local mirror of `public.pengiriman_pabrik` (2-phase delivery flow)
+class LocalPengirimanPabrik extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get kodePengiriman => text().unique()();
+  TextColumn get pabrikId => text()();
+  TextColumn get platNomor => text()();
+  TextColumn get namaSopir => text()();
+  DateTimeColumn get tanggalKirim => dateTime()();
+  TextColumn get beratDikirimKg => text()();
+  TextColumn get beratSampaiKg => text().nullable()();
+  TextColumn get beratDitolakKg => text().nullable()();
+  TextColumn get persentasePotonganPabrik => text().nullable()();
+  TextColumn get hargaJualPerKg => text().nullable()();
+  TextColumn get potonganLainnyaRp => text().nullable()();
+  TextColumn get potonganSortasiPerKg => text().nullable()();
+  TextColumn get beratDiterimaKg => text().nullable()();
+  TextColumn get beratBersihKg => text().nullable()();
+  TextColumn get susutBuahKg => text().nullable()();
+  TextColumn get nilaiPotonganRp => text().nullable()();
+  TextColumn get nilaiPotonganSortasiRp => text().nullable()();
+  TextColumn get totalNilaiJual => text().nullable()();
+  TextColumn get status =>
+      text().withDefault(const Constant('berangkat'))(); // 'berangkat' | 'selesai' | 'dibatalkan'
   TextColumn get catatan => text().nullable()();
   TextColumn get createdBy => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
@@ -60,83 +139,15 @@ class LocalTransaksi extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
-/// Tabel Transaksi Item Lokal
-class LocalTransaksiItem extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
-  TextColumn get transaksiId => text()();
-  IntColumn get jenisBuahId => integer()();
-  TextColumn get hargaPerKg => text()(); // Disimpan as String Decimal
-  TextColumn get beratKg => text()(); // Disimpan as String Decimal
-  TextColumn get beratKotorKg => text().nullable()();
-  TextColumn get persenPotongan => text().nullable()();
-  TextColumn get nilaiPotonganKg => text().nullable()();
-  TextColumn get subtotal => text()(); // Disimpan as String Decimal
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
-
-  @override
-  Set<Column> get primaryKey => {id};
-}
-
-/// Tabel Master Pabrik Lokal
-class LocalPabrik extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
-  TextColumn get nama => text().withLength(min: 1, max: 100)();
-  TextColumn get lokasi => text().nullable()();
-  TextColumn get kontak => text().nullable()();
-  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
-  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
-
-  @override
-  Set<Column> get primaryKey => {id};
-}
-
-/// Tabel Pengiriman Pabrik Lokal
-class LocalPengirimanPabrik extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
-  TextColumn get noSpb => text().unique()();
-  TextColumn get pabrikId => text()();
-  DateTimeColumn get tanggalKirim => dateTime()();
-  TextColumn get noKendaraan => text()();
-  TextColumn get namaSupir => text()();
-  TextColumn get status => text().withDefault(const Constant('dalam_perjalanan'))();
-  TextColumn get beratKirimKg => text()(); // Decimal
-  TextColumn get beratTimbangPabrikKg => text().nullable()(); // Decimal
-  TextColumn get toleransiSusutPersen => text().nullable()(); // Decimal
-  TextColumn get hargaPerKg => text().nullable()(); // Decimal
-  TextColumn get potonganSortasiPersen => text().nullable()(); // Decimal
-  TextColumn get potonganSortasiKg => text().nullable()(); // Decimal
-  TextColumn get potonganLainnyaNominal => text().nullable()(); // Decimal
-  TextColumn get catatanPotonganLainnya => text().nullable()();
-  TextColumn get totalNilaiPenjualan => text().nullable()(); // Decimal
-  TextColumn get createdBy => text().nullable()();
-  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
-  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
-
-  @override
-  Set<Column> get primaryKey => {id};
-}
-
-/// Tabel Jenis Pengeluaran Lokal
-class LocalJenisPengeluaran extends Table with SyncColumns {
-  IntColumn get id => integer()();
-  TextColumn get nama => text().withLength(min: 1, max: 50)();
-  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
-
-  @override
-  Set<Column> get primaryKey => {id};
-}
-
-/// Tabel Pengeluaran Operasional Lokal
+/// Local mirror of `public.pengeluaran`
 class LocalPengeluaran extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
+  TextColumn get id => text()();
+  DateTimeColumn get tanggalPengeluaran => dateTime()();
   IntColumn get jenisPengeluaranId => integer()();
-  TextColumn get nominal => text()(); // Decimal
-  DateTimeColumn get tanggal => dateTime()();
-  TextColumn get keterangan => text()();
-  TextColumn get metodePembayaran => text().withDefault(const Constant('tunai'))(); // 'tunai' | 'non_tunai'
-  TextColumn get status => text().withDefault(const Constant('aktif'))();
-  TextColumn get alasanBatal => text().nullable()();
+  TextColumn get keterangan => text().nullable()();
+  TextColumn get nominal => text()();
+  TextColumn get metodePembayaran =>
+      text().withDefault(const Constant('tunai'))(); // 'tunai' | 'non_tunai'
   TextColumn get createdBy => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
@@ -145,17 +156,14 @@ class LocalPengeluaran extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
-/// Tabel Topup Saldo / Kas Lokal
+/// Local mirror of `public.topup_saldo`
 class LocalTopupSaldo extends Table with SyncColumns {
-  TextColumn get id => text()(); // UUID String
-  TextColumn get nominal => text()(); // Decimal
+  TextColumn get id => text()();
   DateTimeColumn get tanggal => dateTime()();
+  TextColumn get nominal => text()();
   TextColumn get keterangan => text().nullable()();
-  TextColumn get status => text().withDefault(const Constant('aktif'))();
-  TextColumn get alasanBatal => text().nullable()();
   TextColumn get createdBy => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
-  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
   Set<Column> get primaryKey => {id};

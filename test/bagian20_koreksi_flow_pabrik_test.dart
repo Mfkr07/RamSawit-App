@@ -84,7 +84,7 @@ void main() {
       );
 
       final insertMap = model.toInsertMap();
-      expect(insertMap['berat_dikirim_kg'], equals(1000.0));
+      expect(insertMap['berat_dikirim_kg'], equals('1000'));
       expect(insertMap.containsKey('berat_kotor_kg'), isFalse);
       expect(insertMap['status'], equals('berangkat'));
       expect(insertMap.containsKey('berat_sampai_kg'), isFalse);
@@ -107,10 +107,10 @@ void main() {
       );
 
       final selesaikanMap = model.toSelesaikanMap();
-      expect(selesaikanMap['berat_sampai_kg'], equals(980.0));
-      expect(selesaikanMap['berat_ditolak_kg'], equals(30.0));
-      expect(selesaikanMap['persentase_potongan_pabrik'], equals(2.0));
-      expect(selesaikanMap['harga_jual_per_kg'], equals(2200.0));
+      expect(selesaikanMap['berat_sampai_kg'], equals('980'));
+      expect(selesaikanMap['berat_ditolak_kg'], equals('30'));
+      expect(selesaikanMap['persentase_potongan_pabrik'], equals('2'));
+      expect(selesaikanMap['harga_jual_per_kg'], equals('2200'));
       expect(selesaikanMap['status'], equals('selesai'));
       // berat_diterima_kg adalah generated column, tidak boleh ada di payload update
       expect(selesaikanMap.containsKey('berat_diterima_kg'), isFalse);

@@ -435,10 +435,12 @@ class DashboardRepository {
     final results = await Future.wait([
       getTransaksiHarian(startDate, endDate),
       getPengirimanHarian(startDate, endDate),
+      getPengeluaranHarian(startDate, endDate),
     ]);
 
     final listTrx = results[0] as List<TransaksiHarian>;
     final listKrm = results[1] as List<PengirimanHarian>;
+    final listPg = results[2] as List<PengeluaranHarian>;
 
     Decimal beliKotor = Decimal.zero;
     Decimal beliBersih = Decimal.zero;
@@ -464,6 +466,11 @@ class DashboardRepository {
       jualNilai += item.totalNilaiJual;
     }
 
+    Decimal totalPengeluaran = Decimal.zero;
+    for (final item in listPg) {
+      totalPengeluaran += item.totalNominal;
+    }
+
     final marginNominal = jualNilai - beliNilai;
 
     return KartuBulanIniSummary(
@@ -486,6 +493,8 @@ class DashboardRepository {
         totalPembelian: beliNilai,
         totalPenjualan: jualNilai,
         margin: marginNominal,
+        totalPengeluaran: totalPengeluaran,
+        labaBersih: marginNominal - totalPengeluaran,
       ),
       label: label,
     );
@@ -1045,46 +1054,23 @@ class DashboardRepository {
     DateTime startDate,
     DateTime endDate,
   ) {
-    // 1. Ambil data transaksi harian demo untuk mendapatkan baseline nilai & volume
-    final harianList = _generateDemoTransaksiHarian(startDate, endDate);
-    Decimal totalNilaiBaseline = Decimal.zero;
-    Decimal totalBeratBaseline = Decimal.zero;
-    int totalCountBaseline = 0;
+    Decimal totalTunai = Decimal.zero;
+    Decimal beratTunai = Decimal.zero;
+    int countTunai = 0;
 
-    for (final h in harianList) {
-      totalNilaiBaseline += h.totalNilai;
-      totalBeratBaseline += h.totalBeratBersihKg;
-      totalCountBaseline += h.jumlahTransaksi;
-    }
+    Decimal totalNonTunai = Decimal.zero;
+    Decimal beratNonTunai = Decimal.zero;
+    int countNonTunai = 0;
 
-    // Baseline estimasi: ~70% Tunai, ~30% Non Tunai
-    final tunaiCountBase = (totalCountBaseline * 0.7).round();
-    final nonTunaiCountBase = totalCountBaseline - tunaiCountBase;
+    final startNorm =
+        DateTime(startDate.year, startDate.month, startDate.day);
+    final endNorm =
+        DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
 
-    final tunaiNilaiBase = Decimal.parse(
-        (double.parse(totalNilaiBaseline.toString()) * 0.7).round().toString());
-    final nonTunaiNilaiBase = totalNilaiBaseline - tunaiNilaiBase;
-
-    final tunaiBeratBase = Decimal.parse(
-        (double.parse(totalBeratBaseline.toString()) * 0.7).round().toString());
-    final nonTunaiBeratBase = totalBeratBaseline - tunaiBeratBase;
-
-    Decimal totalTunai = tunaiNilaiBase;
-    Decimal beratTunai = tunaiBeratBase;
-    int countTunai = tunaiCountBase;
-
-    Decimal totalNonTunai = nonTunaiNilaiBase;
-    Decimal beratNonTunai = nonTunaiBeratBase;
-    int countNonTunai = nonTunaiCountBase;
-
-    // 2. Tambahkan transaksi dinamis yang baru dibuat di sesi demo ini
+    // Hitung akurat langsung dari transaksi demo (tanpa penjumlahan ganda)
     for (final trx in TransaksiRepository.demoRingkasanList
         .where((t) => t.status == 'selesai')) {
       final tgl = trx.tanggalTransaksi;
-      final startNorm =
-          DateTime(startDate.year, startDate.month, startDate.day);
-      final endNorm =
-          DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
       if ((tgl.isAfter(startNorm) || tgl.isAtSameMomentAs(startNorm)) &&
           (tgl.isBefore(endNorm) || tgl.isAtSameMomentAs(endNorm))) {
         if (trx.jenisPembayaran == 'non_tunai') {
@@ -1097,6 +1083,30 @@ class DashboardRepository {
           countTunai++;
         }
       }
+    }
+
+    // Fallback simulasi 70/30 HANYA jika seed dummy test aktif dan belum ada item cocok di range
+    if (enableDummySeedForTesting && countTunai == 0 && countNonTunai == 0) {
+      final harianList = _generateDemoTransaksiHarian(startDate, endDate);
+      Decimal totalNilaiBaseline = Decimal.zero;
+      Decimal totalBeratBaseline = Decimal.zero;
+      int totalCountBaseline = 0;
+
+      for (final h in harianList) {
+        totalNilaiBaseline += h.totalNilai;
+        totalBeratBaseline += h.totalBeratBersihKg;
+        totalCountBaseline += h.jumlahTransaksi;
+      }
+
+      countTunai = (totalCountBaseline * 7) ~/ 10;
+      countNonTunai = totalCountBaseline - countTunai;
+
+      final seventyPct = Decimal.parse('0.7');
+      totalTunai = (totalNilaiBaseline * seventyPct).round();
+      totalNonTunai = totalNilaiBaseline - totalTunai;
+
+      beratTunai = (totalBeratBaseline * seventyPct).round();
+      beratNonTunai = totalBeratBaseline - beratTunai;
     }
 
     return [

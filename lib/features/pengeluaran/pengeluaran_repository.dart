@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:decimal/decimal.dart';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,13 +10,21 @@ import '../../models/paginated_result.dart';
 import '../../models/pengeluaran.dart';
 
 /// Repository untuk pencatatan dan riwayat pengeluaran operasional (`public.pengeluaran`).
+/// Mendukung filter metode pembayaran, presisi Decimal penuh, dan offline-first Drift v3.
 class PengeluaranRepository {
   final SupabaseClient? _client;
   final AppDatabase? _db;
 
-  // In-memory demo list untuk mode testing / offline (bersih tanpa dummy)
   static final List<Pengeluaran> _demoList = [];
   static List<Pengeluaran> get demoList => _demoList;
+
+  static const Map<int, String> _defaultJenisNames = {
+    1: 'BBM/Transportasi',
+    2: 'Gaji/Upah',
+    3: 'Perawatan Kendaraan',
+    4: 'Operasional Kantor',
+    5: 'Lain-lain',
+  };
 
   static void seedDemoDataForTesting() {
     _demoList.clear();
@@ -27,6 +36,7 @@ class PengeluaranRepository {
         jenisPengeluaranNama: 'BBM/Transportasi',
         keterangan: 'Beli solar truk pelangsir 50 liter',
         nominal: Decimal.parse('340000'),
+        metodePembayaran: 'tunai',
         createdBy: 'admin-001',
         createdByName: 'Admin Sawit',
         createdAt: DateTime.now().subtract(const Duration(hours: 2)),
@@ -39,6 +49,7 @@ class PengeluaranRepository {
         jenisPengeluaranNama: 'Lain-lain',
         keterangan: 'Beli air galon & konsumsi ramp',
         nominal: Decimal.parse('85000'),
+        metodePembayaran: 'tunai',
         createdBy: 'kasir-001',
         createdByName: 'Kasir Utama',
         createdAt: DateTime.now().subtract(const Duration(days: 1, hours: 3)),
@@ -51,6 +62,7 @@ class PengeluaranRepository {
         jenisPengeluaranNama: 'Perawatan Kendaraan',
         keterangan: 'Tambal ban dan ganti oli gardan dump truck',
         nominal: Decimal.parse('450000'),
+        metodePembayaran: 'non_tunai',
         createdBy: 'admin-001',
         createdByName: 'Admin Sawit',
         createdAt: DateTime.now().subtract(const Duration(days: 3)),
@@ -63,6 +75,7 @@ class PengeluaranRepository {
         jenisPengeluaranNama: 'Gaji/Upah',
         keterangan: 'Upah mingguan kuli muat sawit (2 orang)',
         nominal: Decimal.parse('1200000'),
+        metodePembayaran: 'tunai',
         createdBy: 'admin-001',
         createdByName: 'Admin Sawit',
         createdAt: DateTime.now().subtract(const Duration(days: 6)),
@@ -79,76 +92,176 @@ class PengeluaranRepository {
 
   bool get isDemoMode => !SupabaseConfig.isConfigured || _client == null;
 
-  /// Mengambil daftar pengeluaran terpaginasi dengan filter periode dan kategori
+  static final Random _rng = Random();
+
+  static String _generateUuidV4() {
+    final bytes = List<int>.generate(16, (_) => _rng.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+    final h = bytes.map(hex).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-'
+        '${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20, 32)}';
+  }
+
+  Future<Map<int, String>> _loadCategoryNameMap() async {
+    final map = Map<int, String>.from(_defaultJenisNames);
+    final db = _db;
+    if (db != null) {
+      try {
+        final rows = await db.getAllLocalJenisPengeluaran();
+        for (final r in rows) {
+          map[r.id] = r.nama;
+        }
+      } catch (_) {}
+    }
+    return map;
+  }
+
+  Pengeluaran _fromLocalRow(
+    LocalPengeluaranData row,
+    Map<int, String> categoryMap,
+  ) {
+    return Pengeluaran(
+      id: row.id,
+      tanggalPengeluaran: row.tanggalPengeluaran,
+      jenisPengeluaranId: row.jenisPengeluaranId,
+      jenisPengeluaranNama:
+          categoryMap[row.jenisPengeluaranId] ?? 'Operasional',
+      keterangan: row.keterangan,
+      nominal: Decimal.tryParse(row.nominal) ?? Decimal.zero,
+      metodePembayaran: row.metodePembayaran,
+      createdBy: row.createdBy,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    );
+  }
+
+  LocalPengeluaranCompanion _toLocalCompanion(
+    Pengeluaran p, {
+    required bool isSynced,
+  }) {
+    return LocalPengeluaranCompanion(
+      id: Value(p.id),
+      tanggalPengeluaran: Value(p.tanggalPengeluaran),
+      jenisPengeluaranId: Value(p.jenisPengeluaranId),
+      keterangan: Value(p.keterangan),
+      nominal: Value(p.nominal.toString()),
+      metodePembayaran: Value(p.metodePembayaran),
+      createdBy: Value(p.createdBy),
+      createdAt: Value(p.createdAt ?? DateTime.now()),
+      updatedAt: Value(p.updatedAt ?? DateTime.now()),
+      deletedAt: const Value(null),
+      isSynced: Value(isSynced),
+      localUpdatedAt: Value(DateTime.now()),
+    );
+  }
+
+  PaginatedResult<Pengeluaran> _applyLocalFiltersAndPaginate(
+    List<Pengeluaran> source, {
+    DateTime? startDate,
+    DateTime? endDate,
+    int? jenisPengeluaranId,
+    String? metodePembayaran,
+    int page = 1,
+    int pageSize = 20,
+  }) {
+    var filtered = List<Pengeluaran>.from(source);
+
+    if (startDate != null) {
+      final startBoundary =
+          DateTime(startDate.year, startDate.month, startDate.day);
+      filtered = filtered.where((p) {
+        final d = DateTime(
+          p.tanggalPengeluaran.year,
+          p.tanggalPengeluaran.month,
+          p.tanggalPengeluaran.day,
+        );
+        return !d.isBefore(startBoundary);
+      }).toList();
+    }
+
+    if (endDate != null) {
+      final endBoundary = DateTime(endDate.year, endDate.month, endDate.day);
+      filtered = filtered.where((p) {
+        final d = DateTime(
+          p.tanggalPengeluaran.year,
+          p.tanggalPengeluaran.month,
+          p.tanggalPengeluaran.day,
+        );
+        return !d.isAfter(endBoundary);
+      }).toList();
+    }
+
+    if (jenisPengeluaranId != null && jenisPengeluaranId > 0) {
+      filtered = filtered
+          .where((p) => p.jenisPengeluaranId == jenisPengeluaranId)
+          .toList();
+    }
+
+    if (metodePembayaran != null &&
+        metodePembayaran.isNotEmpty &&
+        metodePembayaran != 'semua') {
+      filtered = filtered
+          .where((p) => p.metodePembayaran == metodePembayaran)
+          .toList();
+    }
+
+    filtered.sort(
+      (a, b) => b.tanggalPengeluaran.compareTo(a.tanggalPengeluaran),
+    );
+
+    final totalCount = filtered.length;
+    final startIndex = (page - 1) * pageSize;
+    final endIndex = (startIndex + pageSize) > totalCount
+        ? totalCount
+        : startIndex + pageSize;
+
+    final items = startIndex < totalCount
+        ? filtered.sublist(startIndex, endIndex)
+        : <Pengeluaran>[];
+
+    return PaginatedResult<Pengeluaran>(
+      items: items,
+      totalCount: totalCount,
+      page: page,
+      pageSize: pageSize,
+    );
+  }
+
+  Future<void> _ensureDemoLoadedFromDrift() async {
+    final db = _db;
+    if (db == null) return;
+    try {
+      final localRows = await db.getActiveLocalPengeluaran();
+      final categoryMap = await _loadCategoryNameMap();
+      final existingIds = _demoList.map((e) => e.id).toSet();
+      for (final row in localRows) {
+        if (!existingIds.contains(row.id)) {
+          _demoList.add(_fromLocalRow(row, categoryMap));
+        }
+      }
+    } catch (_) {}
+  }
+
+  /// Mengambil daftar pengeluaran terpaginasi dengan filter periode, kategori, dan metode pembayaran
   Future<PaginatedResult<Pengeluaran>> fetchPengeluaran({
     DateTime? startDate,
     DateTime? endDate,
     int? jenisPengeluaranId,
+    String? metodePembayaran,
     int page = 1,
     int pageSize = 20,
   }) async {
     if (isDemoMode) {
-      final db = _db;
-      if (db != null && _demoList.isEmpty) {
-        try {
-          final localRows = await db.select(db.localPengeluaran).get();
-          for (final row in localRows) {
-            _demoList.add(Pengeluaran(
-              id: row.id,
-              tanggalPengeluaran: row.tanggal,
-              jenisPengeluaranId: row.jenisPengeluaranId,
-              nominal: Decimal.parse(row.nominal),
-              keterangan: row.keterangan,
-              metodePembayaran: row.metodePembayaran,
-              createdBy: row.createdBy,
-              createdAt: row.createdAt,
-              updatedAt: row.updatedAt,
-            ));
-          }
-        } catch (_) {}
-      }
-      await Future.delayed(const Duration(milliseconds: 200));
-      var filtered = List<Pengeluaran>.from(_demoList);
-
-      if (startDate != null) {
-        final startBoundary = DateTime(startDate.year, startDate.month, startDate.day);
-        filtered = filtered
-            .where((p) =>
-                p.tanggalPengeluaran.isAtSameMomentAs(startBoundary) ||
-                p.tanggalPengeluaran.isAfter(startBoundary))
-            .toList();
-      }
-
-      if (endDate != null) {
-        final endBoundary = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
-        filtered = filtered
-            .where((p) =>
-                p.tanggalPengeluaran.isAtSameMomentAs(endBoundary) ||
-                p.tanggalPengeluaran.isBefore(endBoundary))
-            .toList();
-      }
-
-      if (jenisPengeluaranId != null && jenisPengeluaranId > 0) {
-        filtered = filtered
-            .where((p) => p.jenisPengeluaranId == jenisPengeluaranId)
-            .toList();
-      }
-
-      filtered.sort((a, b) => b.tanggalPengeluaran.compareTo(a.tanggalPengeluaran));
-
-      final totalCount = filtered.length;
-      final startIndex = (page - 1) * pageSize;
-      final endIndex = (startIndex + pageSize) > totalCount
-          ? totalCount
-          : startIndex + pageSize;
-
-      final items = startIndex < totalCount
-          ? filtered.sublist(startIndex, endIndex)
-          : <Pengeluaran>[];
-
-      return PaginatedResult<Pengeluaran>(
-        items: items,
-        totalCount: totalCount,
+      await _ensureDemoLoadedFromDrift();
+      await Future.delayed(const Duration(milliseconds: 150));
+      return _applyLocalFiltersAndPaginate(
+        _demoList,
+        startDate: startDate,
+        endDate: endDate,
+        jenisPengeluaranId: jenisPengeluaranId,
+        metodePembayaran: metodePembayaran,
         page: page,
         pageSize: pageSize,
       );
@@ -170,6 +283,11 @@ class PengeluaranRepository {
       }
       if (jenisPengeluaranId != null && jenisPengeluaranId > 0) {
         countQuery = countQuery.eq('jenis_pengeluaran_id', jenisPengeluaranId);
+      }
+      if (metodePembayaran != null &&
+          metodePembayaran.isNotEmpty &&
+          metodePembayaran != 'semua') {
+        countQuery = countQuery.eq('metode_pembayaran', metodePembayaran);
       }
 
       final countResponse = await countQuery;
@@ -194,6 +312,11 @@ class PengeluaranRepository {
       if (jenisPengeluaranId != null && jenisPengeluaranId > 0) {
         query = query.eq('jenis_pengeluaran_id', jenisPengeluaranId);
       }
+      if (metodePembayaran != null &&
+          metodePembayaran.isNotEmpty &&
+          metodePembayaran != 'semua') {
+        query = query.eq('metode_pembayaran', metodePembayaran);
+      }
 
       final from = (page - 1) * pageSize;
       final to = from + pageSize - 1;
@@ -207,6 +330,20 @@ class PengeluaranRepository {
           .map((json) => Pengeluaran.fromJson(json as Map<String, dynamic>))
           .toList();
 
+      final db = _db;
+      if (db != null) {
+        try {
+          for (final item in items) {
+            final existing = await db.getLocalPengeluaranById(item.id);
+            if (existing == null || existing.isSynced) {
+              await db.upsertLocalPengeluaran(
+                _toLocalCompanion(item, isSynced: true),
+              );
+            }
+          }
+        } catch (_) {}
+      }
+
       return PaginatedResult<Pengeluaran>(
         items: items,
         totalCount: totalCount,
@@ -214,13 +351,21 @@ class PengeluaranRepository {
         pageSize: pageSize,
       );
     } catch (e) {
-      if (isDemoMode) {
-        return PaginatedResult<Pengeluaran>(
-          items: _demoList,
-          totalCount: _demoList.length,
-          page: 1,
-          pageSize: pageSize,
-        );
+      final db = _db;
+      if (db != null && e is! AuthException) {
+        try {
+          final localRows = await db.getActiveLocalPengeluaran();
+          final categoryMap = await _loadCategoryNameMap();
+          return _applyLocalFiltersAndPaginate(
+            localRows.map((r) => _fromLocalRow(r, categoryMap)).toList(),
+            startDate: startDate,
+            endDate: endDate,
+            jenisPengeluaranId: jenisPengeluaranId,
+            metodePembayaran: metodePembayaran,
+            page: page,
+            pageSize: pageSize,
+          );
+        } catch (_) {}
       }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
@@ -231,18 +376,20 @@ class PengeluaranRepository {
     DateTime? startDate,
     DateTime? endDate,
     int? jenisPengeluaranId,
+    String? metodePembayaran,
   }) async {
     final paginated = await fetchPengeluaran(
       startDate: startDate,
       endDate: endDate,
       jenisPengeluaranId: jenisPengeluaranId,
+      metodePembayaran: metodePembayaran,
       page: 1,
       pageSize: 10000,
     );
     return paginated.items;
   }
 
-  /// Tambah catatan pengeluaran baru
+  /// Tambah catatan pengeluaran baru (Local-first write-through)
   Future<Pengeluaran> createPengeluaran({
     required DateTime tanggal,
     required int jenisPengeluaranId,
@@ -252,60 +399,82 @@ class PengeluaranRepository {
     String metodePembayaran = 'tunai',
   }) async {
     if (nominal <= Decimal.zero) {
-      throw const FormatException('Nominal pengeluaran harus lebih besar dari Rp 0.');
+      throw const FormatException(
+          'Nominal pengeluaran harus lebih besar dari Rp 0.');
     }
 
     final userId = _client?.auth.currentUser?.id;
-    final userName = _client?.auth.currentUser?.userMetadata?['nama'] as String? ?? 'User';
+    final userName =
+        _client?.auth.currentUser?.userMetadata?['nama'] as String? ?? 'User';
+    final cleanKet =
+        keterangan?.trim().isEmpty == true ? null : keterangan?.trim();
+    final now = DateTime.now();
+    final resolvedCategory = jenisPengeluaranNama ??
+        _defaultJenisNames[jenisPengeluaranId] ??
+        'Operasional';
 
     if (isDemoMode) {
       await Future.delayed(const Duration(milliseconds: 150));
-      final newId = 'pg-${DateTime.now().millisecondsSinceEpoch}';
+      final newId = 'pg-${now.millisecondsSinceEpoch}';
       final created = Pengeluaran(
         id: newId,
         tanggalPengeluaran: tanggal,
         jenisPengeluaranId: jenisPengeluaranId,
-        jenisPengeluaranNama: jenisPengeluaranNama ?? 'Operasional',
-        keterangan: keterangan?.trim(),
+        jenisPengeluaranNama: resolvedCategory,
+        keterangan: cleanKet,
         nominal: nominal,
         metodePembayaran: metodePembayaran,
         createdBy: userId ?? 'demo-user',
         createdByName: userName,
-        createdAt: DateTime.now(),
-        updatedAt: DateTime.now(),
+        createdAt: now,
+        updatedAt: now,
       );
       _demoList.insert(0, created);
 
       final db = _db;
       if (db != null) {
         try {
-          await db.into(db.localPengeluaran).insert(
-                LocalPengeluaranCompanion.insert(
-                  id: newId,
-                  jenisPengeluaranId: jenisPengeluaranId,
-                  nominal: nominal.toString(),
-                  tanggal: tanggal,
-                  keterangan: keterangan?.trim() ?? '',
-                  metodePembayaran: Value(metodePembayaran),
-                  status: const Value('aktif'),
-                  createdBy: Value(userId ?? 'demo-user'),
-                  isSynced: const Value(false),
-                ),
-              );
+          await db.upsertLocalPengeluaran(
+            _toLocalCompanion(created, isSynced: false),
+          );
         } catch (_) {}
       }
 
       return created;
     }
 
+    final draftId = _generateUuidV4();
+    final localDraft = Pengeluaran(
+      id: draftId,
+      tanggalPengeluaran: tanggal,
+      jenisPengeluaranId: jenisPengeluaranId,
+      jenisPengeluaranNama: resolvedCategory,
+      keterangan: cleanKet,
+      nominal: nominal,
+      metodePembayaran: metodePembayaran,
+      createdBy: userId,
+      createdByName: userName,
+      createdAt: now,
+      updatedAt: now,
+    );
+
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.upsertLocalPengeluaran(
+          _toLocalCompanion(localDraft, isSynced: false),
+        );
+      } catch (_) {}
+    }
+
     try {
       final insertData = {
+        'id': draftId,
         'tanggal_pengeluaran': tanggal.toIso8601String().split('T').first,
         'jenis_pengeluaran_id': jenisPengeluaranId,
         'nominal': nominal.toString(),
         'metode_pembayaran': metodePembayaran,
-        if (keterangan != null && keterangan.trim().isNotEmpty)
-          'keterangan': keterangan.trim(),
+        'keterangan': ?cleanKet,
         'created_by': ?userId,
       };
 
@@ -315,13 +484,29 @@ class PengeluaranRepository {
           .select('*, jenis_pengeluaran(nama)')
           .single();
 
-      return Pengeluaran.fromJson(response);
+      final saved = Pengeluaran.fromJson(response);
+      if (db != null) {
+        try {
+          await db.upsertLocalPengeluaran(
+            _toLocalCompanion(saved, isSynced: true),
+          );
+        } catch (_) {}
+      }
+      return saved;
     } catch (e) {
+      if (e is! PostgrestException && db != null) {
+        return localDraft;
+      }
+      if (db != null) {
+        try {
+          await db.hardDeleteLocalPengeluaran(draftId);
+        } catch (_) {}
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
   }
 
-  /// Edit catatan pengeluaran
+  /// Edit catatan pengeluaran (Local-first write-through)
   Future<Pengeluaran> updatePengeluaran(
     String id, {
     required DateTime tanggal,
@@ -332,10 +517,16 @@ class PengeluaranRepository {
     String? metodePembayaran,
   }) async {
     if (nominal <= Decimal.zero) {
-      throw const FormatException('Nominal pengeluaran harus lebih besar dari Rp 0.');
+      throw const FormatException(
+          'Nominal pengeluaran harus lebih besar dari Rp 0.');
     }
 
+    final cleanKet =
+        keterangan?.trim().isEmpty == true ? null : keterangan?.trim();
+    final now = DateTime.now();
+
     if (isDemoMode) {
+      await _ensureDemoLoadedFromDrift();
       await Future.delayed(const Duration(milliseconds: 150));
       final idx = _demoList.indexWhere((p) => p.id == id);
       if (idx == -1) {
@@ -345,30 +536,20 @@ class PengeluaranRepository {
       final updated = current.copyWith(
         tanggalPengeluaran: tanggal,
         jenisPengeluaranId: jenisPengeluaranId,
-        jenisPengeluaranNama: jenisPengeluaranNama ?? current.jenisPengeluaranNama,
-        keterangan: keterangan?.trim(),
+        jenisPengeluaranNama:
+            jenisPengeluaranNama ?? current.jenisPengeluaranNama,
+        keterangan: cleanKet,
         nominal: nominal,
         metodePembayaran: metodePembayaran ?? current.metodePembayaran,
-        updatedAt: DateTime.now(),
+        updatedAt: now,
       );
       _demoList[idx] = updated;
 
       final db = _db;
       if (db != null) {
         try {
-          await (db.update(db.localPengeluaran)
-                ..where((p) => p.id.equals(id)))
-              .write(
-            LocalPengeluaranCompanion(
-              jenisPengeluaranId: Value(jenisPengeluaranId),
-              nominal: Value(nominal.toString()),
-              tanggal: Value(tanggal),
-              keterangan: Value(keterangan?.trim() ?? ''),
-              metodePembayaran: metodePembayaran != null
-                  ? Value(metodePembayaran)
-                  : const Value.absent(),
-              isSynced: const Value(false),
-            ),
+          await db.upsertLocalPengeluaran(
+            _toLocalCompanion(updated, isSynced: false),
           );
         } catch (_) {}
       }
@@ -376,13 +557,41 @@ class PengeluaranRepository {
       return updated;
     }
 
+    final db = _db;
+    Pengeluaran? localUpdated;
+    if (db != null) {
+      try {
+        final existing = await db.getLocalPengirimanById(id);
+        final prev = await db.getLocalPengeluaranById(id);
+        final _ = existing;
+        localUpdated = Pengeluaran(
+          id: id,
+          tanggalPengeluaran: tanggal,
+          jenisPengeluaranId: jenisPengeluaranId,
+          jenisPengeluaranNama:
+              jenisPengeluaranNama ?? _defaultJenisNames[jenisPengeluaranId],
+          keterangan: cleanKet,
+          nominal: nominal,
+          metodePembayaran:
+              metodePembayaran ?? prev?.metodePembayaran ?? 'tunai',
+          createdBy: prev?.createdBy,
+          createdAt: prev?.createdAt ?? now,
+          updatedAt: now,
+        );
+        await db.upsertLocalPengeluaran(
+          _toLocalCompanion(localUpdated, isSynced: false),
+        );
+      } catch (_) {}
+    }
+
     try {
       final updateData = {
         'tanggal_pengeluaran': tanggal.toIso8601String().split('T').first,
         'jenis_pengeluaran_id': jenisPengeluaranId,
         'nominal': nominal.toString(),
-        'keterangan': keterangan?.trim(),
+        'keterangan': cleanKet,
         'metode_pembayaran': ?metodePembayaran,
+        'updated_at': now.toIso8601String(),
       };
 
       final response = await _client!
@@ -392,13 +601,24 @@ class PengeluaranRepository {
           .select('*, jenis_pengeluaran(nama)')
           .single();
 
-      return Pengeluaran.fromJson(response);
+      final saved = Pengeluaran.fromJson(response);
+      if (db != null) {
+        try {
+          await db.upsertLocalPengeluaran(
+            _toLocalCompanion(saved, isSynced: true),
+          );
+        } catch (_) {}
+      }
+      return saved;
     } catch (e) {
+      if (e is! PostgrestException && localUpdated != null) {
+        return localUpdated;
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
   }
 
-  /// Hapus fisik catatan pengeluaran (bukan soft delete, FR-9.3)
+  /// Hapus fisik catatan pengeluaran (FR-9.3, dengan tombstone offline sync)
   Future<void> deletePengeluaran(String id) async {
     if (isDemoMode) {
       await Future.delayed(const Duration(milliseconds: 100));
@@ -406,17 +626,30 @@ class PengeluaranRepository {
       final db = _db;
       if (db != null) {
         try {
-          await (db.delete(db.localPengeluaran)
-                ..where((p) => p.id.equals(id)))
-              .go();
+          await db.hardDeleteLocalPengeluaran(id);
         } catch (_) {}
       }
       return;
     }
 
+    final db = _db;
+    if (db != null) {
+      try {
+        await db.softDeleteLocalPengeluaran(id);
+      } catch (_) {}
+    }
+
     try {
       await _client!.from('pengeluaran').delete().eq('id', id);
+      if (db != null) {
+        try {
+          await db.hardDeleteLocalPengeluaran(id);
+        } catch (_) {}
+      }
     } catch (e) {
+      if (e is! PostgrestException && db != null) {
+        return;
+      }
       throw Exception(AppExceptionHelper.toUserFriendlyMessage(e));
     }
   }

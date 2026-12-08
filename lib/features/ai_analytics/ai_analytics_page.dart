@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/sync/sync_status_bar.dart';
+import '../../core/services/ai_endpoint_config_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/ai_insight.dart';
 import 'ai_analytics_controller.dart';
@@ -39,13 +39,6 @@ class _AiAnalyticsPageState extends ConsumerState<AiAnalyticsPage> {
 
     return Scaffold(
       backgroundColor: AppColors.surface1,
-      appBar: const PreferredSize(
-        preferredSize: Size.fromHeight(36),
-        child: SafeArea(
-          bottom: false,
-          child: SyncStatusBar(),
-        ),
-      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWideDesktop = constraints.maxWidth >= 1050;
@@ -268,6 +261,11 @@ class _AiAnalyticsPageState extends ConsumerState<AiAnalyticsPage> {
     WidgetRef ref,
     AiAnalyticsState state,
   ) {
+    final cfgAsync = ref.watch(aiEndpointConfigProvider);
+    final cfg = cfgAsync.asData?.value;
+    final endpointActive = cfg == null || (cfg.isEnabled && cfg.hasValidUrl);
+    final endpointSummary = cfg?.displayEndpointSummary ?? 'Endpoint AI Aktif';
+
     return Container(
       padding: const EdgeInsets.all(18.0),
       decoration: BoxDecoration(
@@ -334,7 +332,7 @@ class _AiAnalyticsPageState extends ConsumerState<AiAnalyticsPage> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Badge Koneksi 9router Local AI
+              // Badge Status Koneksi Endpoint AI Aktif
               Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -342,14 +340,20 @@ class _AiAnalyticsPageState extends ConsumerState<AiAnalyticsPage> {
                   color: AppColors.surface1,
                   border: Border.all(color: AppColors.hairline),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.bolt, size: 14, color: AppColors.success),
-                    SizedBox(width: 6),
+                    Icon(
+                      endpointActive ? Icons.bolt : Icons.memory,
+                      size: 14,
+                      color: endpointActive
+                          ? AppColors.success
+                          : AppColors.inkMuted,
+                    ),
+                    const SizedBox(width: 6),
                     Text(
-                      '9router :20128 (Claude & Gemini)',
-                      style: TextStyle(
+                      endpointSummary,
+                      style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         color: AppColors.inkMuted,

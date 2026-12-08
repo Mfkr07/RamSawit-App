@@ -50,6 +50,7 @@ class LaporanPengeluaranPdfGenerator {
       'No',
       'Tanggal',
       'Jenis Pengeluaran',
+      'Metode',
       'Keterangan',
       'Nominal (Rp)',
     ];
@@ -68,10 +69,13 @@ class LaporanPengeluaranPdfGenerator {
             headers: headers,
             data: List.generate(items.length, (index) {
               final item = items[index];
+              final metodeLabel =
+                  item.metodePembayaran == 'non_tunai' ? 'Non-Tunai' : 'Tunai';
               return [
                 (index + 1).toString(),
                 DateFormat('dd/MM/yyyy').format(item.tanggalPengeluaran),
                 item.jenisPengeluaranNama ?? '-',
+                metodeLabel,
                 item.keterangan?.isNotEmpty == true ? item.keterangan! : '-',
                 CurrencyFormatter.format(item.nominal),
               ];
@@ -94,8 +98,9 @@ class LaporanPengeluaranPdfGenerator {
               0: pw.Alignment.center,
               1: pw.Alignment.center,
               2: pw.Alignment.centerLeft,
-              3: pw.Alignment.centerLeft,
-              4: pw.Alignment.centerRight,
+              3: pw.Alignment.center,
+              4: pw.Alignment.centerLeft,
+              5: pw.Alignment.centerRight,
             },
           ),
           pw.SizedBox(height: 10),

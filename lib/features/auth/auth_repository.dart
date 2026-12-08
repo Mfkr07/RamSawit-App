@@ -99,17 +99,19 @@ class AuthRepository {
     }
   }
 
-  /// Mendaftarkan akun baru di Supabase Auth (hanya berlaku pada mode Cloud)
+  /// Mendaftarkan akun baru di Supabase Auth (hanya berlaku pada mode Cloud, default ketat 'kasir')
   Future<Profile> signUp({
     required String email,
     required String password,
     required String nama,
-    String role = 'admin',
+    String role = 'kasir',
   }) async {
     final cleanEmail = email.trim().toLowerCase();
 
     if (isDemoMode) {
-      throw const AuthException('Pendaftaran akun hanya dapat dilakukan saat terhubung ke database Supabase Cloud.');
+      throw const AuthException(
+        'Pendaftaran akun hanya dapat dilakukan saat terhubung ke database Supabase Cloud.',
+      );
     }
 
     try {
@@ -118,7 +120,7 @@ class AuthRepository {
         password: password,
         data: {
           'nama': nama.trim(),
-          'role': role,
+          'role': 'kasir',
         },
       );
 
@@ -127,12 +129,12 @@ class AuthRepository {
         throw const AuthException('Gagal membuat akun di Supabase.');
       }
 
-      // Pastikan row profiles terisi jika trigger database belum ada
+      // Pastikan row profiles terisi dengan role 'kasir' jika trigger database belum berjalan
       try {
         await _client.from('profiles').upsert({
           'id': user.id,
           'nama': nama.trim(),
-          'role': role,
+          'role': 'kasir',
         });
       } catch (_) {}
 
@@ -145,7 +147,7 @@ class AuthRepository {
     }
   }
 
-  /// Mendapatkan profil user dari tabel `public.profiles`
+  /// Mendapatkan profil user murni dari tabel `public.profiles` (tanpa auto-promosi via email)
   Future<Profile> getProfile(String userId) async {
     if (isDemoMode) {
       return _demoProfile ??
@@ -165,36 +167,23 @@ class AuthRepository {
           .maybeSingle();
 
       final user = _client.auth.currentUser;
-      final email = user?.email?.toLowerCase() ?? '';
-      final isAdminEmail = email.contains('admin');
 
       if (data == null) {
-        // Fallback jika row profile belum dibuat oleh trigger
         return Profile(
           id: userId,
-          nama: user?.email?.split('@').first ?? (isAdminEmail ? 'Administrator Sawit' : 'Petugas Sawit'),
-          role: isAdminEmail ? 'admin' : 'kasir',
+          nama: user?.email?.split('@').first ?? 'Petugas Sawit',
+          role: 'kasir',
           createdAt: DateTime.now(),
         );
       }
 
-      final profile = Profile.fromJson(data);
-      if (isAdminEmail && profile.role != 'admin') {
-        // Otomatis sinkronisasi role admin untuk akun admin
-        try {
-          await _client.from('profiles').update({'role': 'admin'}).eq('id', userId);
-        } catch (_) {}
-        return profile.copyWith(role: 'admin');
-      }
-
-      return profile;
+      return Profile.fromJson(data);
     } catch (e) {
       final user = _client?.auth.currentUser;
-      final isAdminEmail = user?.email?.toLowerCase().contains('admin') ?? false;
       return Profile(
         id: userId,
-        nama: isAdminEmail ? 'Administrator Sawit' : 'Petugas Sawit',
-        role: isAdminEmail ? 'admin' : 'kasir',
+        nama: user?.email?.split('@').first ?? 'Petugas Sawit',
+        role: 'kasir',
         createdAt: DateTime.now(),
       );
     }
