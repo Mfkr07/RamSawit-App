@@ -141,3 +141,18 @@ windows/                           # Runner desktop Windows (root project)
 - Jika endpoint nonaktif atau URL tidak valid, **wajib** fallback ke `AiBusinessQueryService` (mesin query deterministik lokal).
 - Konfigurasi endpoint terpusat di `AiEndpointConfigService`; API key disimpan di `flutter_secure_storage` — **dilarang hardcode**.
 - Output AI untuk pengguna wajib Bahasa Indonesia.
+
+---
+
+## 10. Aturan Build Rilis & Sinkronisasi Portal Download
+
+Setiap perubahan versi yang sudah selesai diverifikasi (`flutter analyze`), diuji (`flutter test`), dan dievaluasi **WAJIB** diikuti seluruh langkah rilis berikut secara menyeluruh:
+
+1. **Sinkronisasi Versi & Atribut Aplikasi**:
+   - Perbarui `version` di `pubspec.yaml` (`<major>.<minor>.<patch>+<buildNumber>`) serta `AppUpdateService.currentAppVersion` di `lib/core/services/app_update_service.dart`.
+   - Sesuaikan seluruh referensi versi dan atribut terkait di aplikasi, dokumentasi (`doc/PRD-RamSawit.md`, `doc/Database-RamSawit.md`), maupun skema (`supabase/master_tenant_schema.sql`) bila berubah.
+2. **Build Rilis Aplikasi Secara Langsung**:
+   - Bangun artefak rilis **Android ARM64** (`flutter build apk --release --target-platform android-arm64`) dan **Windows Desktop x64** (`flutter build windows --release`, lalu kompres isi `build/windows/x64/runner/Release/*` menjadi `RamSawit_V.<versi>_Windows.zip`).
+3. **Pembaruan Artefak & Web Portal Download (`RamSawit_Portal`)**:
+   - Salin file hasil build terbaru ke `RamSawit_Portal/downloads/` dengan penamaan `RamSawit_V.<versi>_arm64.apk` dan `RamSawit_V.<versi>_Windows.zip` (gantikan biner versi sebelumnya agar portal meng-host file secara langsung).
+   - Perbarui `RamSawit_Portal/version.json`, `changelog.html`, `index.html`, `fitur.html`, `panduan.html`, `privasi.html`, `syarat.html`, `app.js`, serta `README.md` (dan `downloads/master_tenant_schema.sql` jika skema berubah) agar seluruh nomor versi, tautan unduhan lokal `downloads/...`, dan ukuran file (`MB`) akurat sesuai hasil build terbaru.
