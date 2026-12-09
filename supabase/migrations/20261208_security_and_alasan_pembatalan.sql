@@ -44,8 +44,16 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 ALTER TABLE public.transaksi
     ADD COLUMN IF NOT EXISTS alasan_pembatalan TEXT;
 
--- Perbarui v_transaksi_ringkasan dengan kolom tambahan di bagian akhir (kompatibel CREATE OR REPLACE)
-CREATE OR REPLACE VIEW public.v_transaksi_ringkasan AS
+-- Perbarui v_transaksi_ringkasan beserta view turunannya via DROP + CREATE
+-- agar aman terhadap perbedaan tipe numeric vs numeric(10,2) dari skema lama (hindari ERROR 42P16)
+DROP VIEW IF EXISTS public.v_laba_bersih_harian CASCADE;
+DROP VIEW IF EXISTS public.v_margin_harian CASCADE;
+DROP VIEW IF EXISTS public.v_transaksi_non_tunai_harian CASCADE;
+DROP VIEW IF EXISTS public.v_saldo_ringkasan CASCADE;
+DROP VIEW IF EXISTS public.v_transaksi_harian CASCADE;
+DROP VIEW IF EXISTS public.v_transaksi_ringkasan CASCADE;
+
+CREATE VIEW public.v_transaksi_ringkasan WITH (security_invoker = true) AS
 SELECT
     t.id,
     t.kode_transaksi,
@@ -71,19 +79,68 @@ GROUP BY
     p.id, p.nama, t.created_at, t.jenis_pembayaran,
     t.catatan, t.alasan_pembatalan, t.created_by, t.updated_at;
 
--- 4. AKTIFKAN security_invoker = true PADA SELURUH 12 VIEWS (PostgreSQL 15+)
-ALTER VIEW public.v_transaksi_ringkasan SET (security_invoker = true);
-ALTER VIEW public.v_transaksi_harian SET (security_invoker = true);
+CREATE VIEW public.v_transaksi_harian WITH (security_invoker = true) AS
+SELECT
+    tanggal_transaksi,
+    COUNT(DISTINCT id)::INT AS jumlah_transaksi,
+    SUM(total_berat_kotor_kg)::NUMERIC(10,2) AS total_berat_kotor_kg,
+    SUM(total_berat_bersih_kg)::NUMERIC(10,2) AS total_berat_bersih_kg,
+    SUM(total_potongan_rp)::NUMERIC(14,2) AS total_potongan_rp,
+    SUM(total_nilai)::NUMERIC(14,2) AS total_nilai
+FROM public.v_transaksi_ringkasan
+WHERE status = 'selesai'
+GROUP BY tanggal_transaksi
+ORDER BY tanggal_transaksi;
+
+CREATE VIEW public.v_margin_harian WITH (security_invoker = true) AS
+SELECT
+    COALESCE(t.tanggal_transaksi, p.tanggal_kirim) AS tanggal,
+    COALESCE(t.total_nilai, 0)::NUMERIC(14,2) AS total_pembelian,
+    COALESCE(p.total_nilai_jual, 0)::NUMERIC(14,2) AS total_penjualan,
+    (COALESCE(p.total_nilai_jual, 0) - COALESCE(t.total_nilai, 0))::NUMERIC(14,2) AS margin
+FROM public.v_transaksi_harian t
+FULL OUTER JOIN public.v_pengiriman_harian p ON p.tanggal_kirim = t.tanggal_transaksi
+ORDER BY tanggal;
+
+CREATE VIEW public.v_laba_bersih_harian WITH (security_invoker = true) AS
+SELECT
+    COALESCE(m.tanggal, p.tanggal) AS tanggal,
+    COALESCE(m.total_pembelian, 0)::NUMERIC(14,2) AS total_pembelian,
+    COALESCE(m.total_penjualan, 0)::NUMERIC(14,2) AS total_penjualan,
+    COALESCE(m.margin, 0)::NUMERIC(14,2) AS margin,
+    COALESCE(p.total_pengeluaran, 0)::NUMERIC(14,2) AS total_pengeluaran,
+    (COALESCE(m.margin, 0) - COALESCE(p.total_pengeluaran, 0))::NUMERIC(14,2) AS laba_bersih
+FROM public.v_margin_harian m
+FULL OUTER JOIN public.v_pengeluaran_harian p ON m.tanggal = p.tanggal;
+
+CREATE VIEW public.v_saldo_ringkasan WITH (security_invoker = true) AS
+SELECT
+    (SELECT COALESCE(SUM(nominal), 0)::NUMERIC(14,2) FROM public.topup_saldo) AS total_topup,
+    (SELECT COALESCE(SUM(total_nilai), 0)::NUMERIC(14,2)
+       FROM public.v_transaksi_ringkasan
+       WHERE status = 'selesai' AND jenis_pembayaran = 'tunai') AS total_pemakaian,
+    (SELECT COALESCE(SUM(nominal), 0)::NUMERIC(14,2) FROM public.topup_saldo)
+      - (SELECT COALESCE(SUM(total_nilai), 0)::NUMERIC(14,2)
+           FROM public.v_transaksi_ringkasan
+           WHERE status = 'selesai' AND jenis_pembayaran = 'tunai') AS sisa_saldo;
+
+CREATE VIEW public.v_transaksi_non_tunai_harian WITH (security_invoker = true) AS
+SELECT
+    tanggal_transaksi AS tanggal,
+    COUNT(DISTINCT id)::INT AS jumlah_transaksi,
+    SUM(total_nilai)::NUMERIC(14,2) AS total_nilai
+FROM public.v_transaksi_ringkasan
+WHERE status = 'selesai' AND jenis_pembayaran = 'non_tunai'
+GROUP BY tanggal_transaksi
+ORDER BY tanggal_transaksi;
+
+-- 4. AKTIFKAN security_invoker = true PADA SISA VIEWS LAINNYA (PostgreSQL 15+)
 ALTER VIEW public.v_breakdown_jenis_buah SET (security_invoker = true);
 ALTER VIEW public.v_pengiriman_ringkasan SET (security_invoker = true);
 ALTER VIEW public.v_pengiriman_harian SET (security_invoker = true);
 ALTER VIEW public.v_breakdown_pabrik SET (security_invoker = true);
-ALTER VIEW public.v_margin_harian SET (security_invoker = true);
 ALTER VIEW public.v_pengeluaran_harian SET (security_invoker = true);
 ALTER VIEW public.v_breakdown_jenis_pengeluaran SET (security_invoker = true);
-ALTER VIEW public.v_laba_bersih_harian SET (security_invoker = true);
-ALTER VIEW public.v_saldo_ringkasan SET (security_invoker = true);
-ALTER VIEW public.v_transaksi_non_tunai_harian SET (security_invoker = true);
 
 -- 5. PERKETAT RLS POLICIES
 -- Profiles: izinkan baca & fallback insert profil sendiri hanya sebagai 'kasir'
